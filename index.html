@@ -1,0 +1,1886 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0A0912" />
+<title>초능력 체스 · Superpower Chess</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#07080d; --panel:#11131b; --panel2:#171a24; --line:#242938; --line2:#333a4d;
+    --text:#EAEDF6; --muted:#98A2B7; --dim:#666F84;
+    --violet:#8B7CF6; --violet2:#6B5CE7; --cyan:#4BE0F5; --gold:#FFD84D; --red:#FF5470; --green:#34D399;
+    --sq-l:#E9E3F6; --sq-d:#8478BE;
+    --h-top:46px; --h-ban:30px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%; margin:0; overflow:hidden; overscroll-behavior:none; background:#04050a; color:var(--text);
+    font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased; user-select:none; -webkit-user-select:none;}
+  body{display:flex; justify-content:center;}
+  button{font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer;}
+  #app{position:relative; width:100%; max-width:430px; height:100vh; height:100dvh; display:flex; flex-direction:column;
+    background:radial-gradient(120% 58% at 50% 0%, #191433 0%, #0a0b12 58%, #06070c 100%);
+    overflow:hidden; padding-bottom:env(safe-area-inset-bottom);}
+  @media (min-width:520px){ body{background:radial-gradient(1200px 700px at 50% 0%,#141222,#04050a 70%);}
+    #app{border-left:1px solid #1b1e29; border-right:1px solid #1b1e29;} }
+
+  /* ───── 상단 바 ───── */
+  .topbar{height:var(--h-top); flex:0 0 auto; display:flex; align-items:center; gap:6px; padding:0 8px;
+    border-bottom:1px solid #1b1f2b; background:linear-gradient(#161a26,#11131b); position:relative; z-index:20;}
+  .back{height:28px; min-width:28px; padding:0 7px; border-radius:9px; display:flex; align-items:center; gap:3px;
+    color:#A9B3C7; background:#202532; text-decoration:none; font-size:15px; line-height:1; flex:0 0 auto;}
+  .back span{font-size:10.5px; font-weight:700; letter-spacing:-.2px;}
+  .back[hidden]{display:none;}
+  .back:active{background:#2a3040;}
+  .brand{flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:6px;}
+  .brand .lg{font-size:17px; line-height:1; filter:drop-shadow(0 0 8px rgba(139,124,246,.55));}
+  .brand .tx{min-width:0;}
+  .brand .t1{font-size:13.5px; font-weight:900; letter-spacing:-.4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .brand .t2{font-size:9.5px; color:var(--dim); font-weight:600; letter-spacing:.2px;}
+  .tacts{display:flex; align-items:center; gap:4px; flex:0 0 auto;}
+  .ibtn{height:30px; min-width:30px; padding:0 6px; border-radius:9px; display:grid; place-items:center;
+    color:#C8D1E4; background:#212634; font-size:14px; font-weight:700; transition:background .12s, opacity .12s;}
+  .ibtn:active{background:#2b3243;}
+  .ibtn:disabled{opacity:.32;}
+  .ibtn.primary{background:linear-gradient(180deg,#8b7cf6,#6653e0); color:#fff; font-size:11.5px; font-weight:900;
+    padding:0 9px; box-shadow:0 2px 10px rgba(107,92,231,.45);}
+
+  /* 되돌리기 알약 버튼 (하단 엄지 동선) */
+  .undopill{flex:0 0 auto; height:40px; padding:0 14px 0 11px; border-radius:999px; display:flex; align-items:center; gap:5px;
+    background:linear-gradient(180deg,#9c8dff,#6650e6); color:#fff; font-size:12.5px; font-weight:900; letter-spacing:-.3px;
+    white-space:nowrap; border:1px solid rgba(196,186,255,.65);
+    box-shadow:0 3px 14px rgba(107,92,231,.5), inset 0 1px 0 rgba(255,255,255,.32);
+    transition:filter .12s, transform .08s, background .15s, box-shadow .15s, color .15s;}
+  .undopill .ui{font-size:15px; line-height:1; font-weight:700; transform:translateY(-.5px);}
+  .undopill:active{filter:brightness(.94); transform:translateY(1px);}
+  .undopill[disabled]{background:#1b2030; color:#5c6679; border:1px dashed #343c50; box-shadow:none; transform:none; filter:none; cursor:default;}
+  .undopill[disabled] .ui{opacity:.75;}
+  .undopill.armed{animation:undoglow 2.4s ease-in-out 3;}
+  @keyframes undoglow{0%,100%{box-shadow:0 3px 14px rgba(107,92,231,.5), inset 0 1px 0 rgba(255,255,255,.32);}
+    50%{box-shadow:0 3px 18px rgba(139,124,246,.85), 0 0 0 3px rgba(139,124,246,.18), inset 0 1px 0 rgba(255,255,255,.32);}}
+
+  /* ───── 상태 배너 ───── */
+  .banner{height:var(--h-ban); flex:0 0 auto; display:flex; align-items:center; gap:7px; padding:0 10px;
+    font-size:11px; font-weight:700; letter-spacing:-.2px; color:#C6CEE0;
+    background:linear-gradient(90deg,#12141d,#0e1017); border-bottom:1px solid #1a1e29;}
+  .turn-dot{width:9px; height:9px; border-radius:50%; flex:0 0 auto; box-shadow:0 0 0 2px rgba(255,255,255,.08);}
+  .turn-dot.w{background:#FBF8FF; border:1px solid #9d93c7;}
+  .turn-dot.b{background:#221b30; border:1px solid #9d93c7;}
+  .banner .bt{flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .banner .bt b{color:#fff;}
+  .banner .chipm{flex:0 0 auto; font-size:9.5px; font-weight:800; color:#B7A9FF; background:rgba(139,124,246,.14);
+    border:1px solid rgba(139,124,246,.3); border-radius:999px; padding:1px 7px;}
+  .banner .warn{color:#FF8FA3;}
+  .banner .hot{color:#FFD84D;}
+  .banner.alert{background:linear-gradient(90deg,#2b1420,#170f16); border-bottom-color:#542339;}
+  .banner.alert .warn{color:#FFB0A0;}
+  .pulse{animation:pulse 1.1s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  /* ───── 보드 ───── */
+  .board-area{flex:0 0 auto; display:flex; justify-content:center; padding:5px 8px 3px;}
+  .board{position:relative; width:min(calc(100vw - 16px), calc(100dvh - 318px), 430px); aspect-ratio:1/1;
+    display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr);
+    border-radius:13px; overflow:hidden; box-shadow:0 12px 34px rgba(0,0,0,.62), 0 0 0 1px #2c2745;
+    background:#3a3358; touch-action:manipulation;}
+  .sq{position:relative; display:block; overflow:hidden;}
+  .sq.light{background:var(--sq-l);}
+  .sq.dark{background:var(--sq-d);}
+  .sq .ov{position:absolute; inset:0; pointer-events:none; display:block;}
+  .ov.last{background:rgba(255,216,77,.26); box-shadow:inset 0 0 0 1px rgba(255,216,77,.35);}
+  .ov.chk{background:radial-gradient(circle at 50% 50%, rgba(255,40,80,.95), rgba(255,40,80,0) 72%);
+    animation:chkglow 1s ease-in-out infinite;}
+  @keyframes chkglow{0%,100%{opacity:.55}50%{opacity:1}}
+  .ov.flash{background:radial-gradient(circle, rgba(255,255,255,.95), rgba(255,255,255,0) 70%);
+    animation:flashout .45s ease-out forwards;}
+  @keyframes flashout{0%{opacity:1; transform:scale(.4)}100%{opacity:0; transform:scale(1.5)}}
+  .sq.sel{z-index:3;}
+  .sq.sel .ov.self{box-shadow:inset 0 0 0 3px #4BE0F5, inset 0 0 22px rgba(75,224,245,.55);}
+  .pc{position:absolute; inset:5%; display:grid; place-items:center; pointer-events:none;
+    filter:drop-shadow(0 2px 2.5px rgba(12,6,26,.42));}
+  .pc svg{width:100%; height:100%; display:block;}
+  .pc.pop{animation:pop .22s cubic-bezier(.3,1.6,.5,1);}
+  @keyframes pop{0%{transform:scale(.72)}70%{transform:scale(1.06)}100%{transform:scale(1)}}
+  .mk{position:absolute; pointer-events:none;}
+  .mk.dot{left:50%; top:50%; width:26%; height:26%; transform:translate(-50%,-50%); border-radius:50%;
+    background:rgba(30,18,60,.42); box-shadow:inset 0 0 0 2px rgba(255,255,255,.35);}
+  .mk.ring{inset:6%; border-radius:50%; border:3px solid rgba(255,84,112,.95);
+    box-shadow:0 0 12px rgba(255,84,112,.55), inset 0 0 14px rgba(255,84,112,.35);}
+  .mk.abr{inset:4%; border-radius:9px; border:2px dashed rgba(139,124,246,.95);
+    box-shadow:inset 0 0 16px rgba(139,124,246,.4); animation:ab 1.2s linear infinite;}
+  @keyframes ab{0%,100%{opacity:.95}50%{opacity:.45}}
+  .mk.hookr{inset:3%; border-radius:8px; border:2px solid rgba(75,224,245,.95);
+    box-shadow:0 0 14px rgba(75,224,245,.6);}
+  .mk.skull{right:0; top:0; width:15px; height:15px; display:grid; place-items:center; font-size:10px; line-height:1;
+    color:#FFF1F4; background:rgba(200,20,60,.92); border-radius:0 0 0 7px; box-shadow:0 1px 4px rgba(0,0,0,.35);}
+  .mk.threat{right:0; top:0; width:17px; height:17px; display:grid; place-items:center; font-size:11px; line-height:1;
+    color:#2a1d00; background:#FFD84D; border-radius:0 0 0 8px; box-shadow:0 1px 4px rgba(0,0,0,.45);
+    animation:aimpulse 1.6s ease-in-out infinite;}
+  /* 공격 중인 적 기물 표시 (주황 링 + 🎯) */
+  .mk.atk{inset:4%; border-radius:50%; border:3px solid rgba(255,134,32,.98);
+    box-shadow:0 0 14px rgba(255,120,20,.75), inset 0 0 13px rgba(255,110,20,.45);
+    animation:atkpulse 1.05s ease-in-out infinite;}
+  .mk.atk.ranged{border-style:dashed; border-color:rgba(255,166,60,.98);}
+  @keyframes atkpulse{0%,100%{opacity:.97; transform:scale(1)}50%{opacity:.5; transform:scale(.92)}}
+  .mk.aim{left:0; top:0; width:18px; height:18px; display:grid; place-items:center; font-size:11px; line-height:1;
+    color:#2a1200; background:#FF9A2E; border-radius:0 0 8px 0; box-shadow:0 1px 5px rgba(0,0,0,.5);
+    animation:aimpulse 1.5s ease-in-out infinite;}
+  @keyframes aimpulse{0%,100%{opacity:1}50%{opacity:.72}}
+  .wall{position:absolute; inset:6%; border-radius:5px; display:grid; place-items:center;
+    background:repeating-linear-gradient(0deg,#9a93a8 0 6px,#807a8e 6px 12px),
+               repeating-linear-gradient(90deg,#9a93a8 0 8px,#807a8e 8px 16px);
+    box-shadow:inset 0 0 0 1px #5f5a6b, 0 2px 6px rgba(0,0,0,.45); animation:wallup .25s ease-out;}
+  .wall b{font-size:11px; font-weight:900; color:#2b2734; background:rgba(255,255,255,.55);
+    border-radius:3px; padding:0 3px; line-height:1.2;}
+  @keyframes wallup{0%{transform:scaleY(.2) translateY(30%); opacity:0}100%{transform:none; opacity:1}}
+  .coord{position:absolute; font-size:8px; font-weight:800; color:rgba(40,28,70,.42); pointer-events:none;}
+  .sq.dark .coord{color:rgba(255,255,255,.45);}
+  .coord.rk{left:2px; top:1px;}
+  .coord.fl{right:2px; bottom:0px;}
+  .fx{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:5;}
+  @keyframes beamdraw{to{stroke-dashoffset:0}}
+
+  /* ───── 하단 독 ───── */
+  .dock{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:6px; padding:6px 8px 8px; overflow-y:auto;
+    border-top:1px solid #191d27; background:linear-gradient(#0c0e15,#080a10);}
+  .dock::-webkit-scrollbar{width:0;}
+
+  .selcard{background:linear-gradient(180deg,#1a1e2b,#141824); border:1px solid #262c3c; border-radius:14px;
+    padding:8px; display:flex; align-items:center; gap:8px; min-height:70px;}
+  .sc-ico{width:44px; height:44px; flex:0 0 auto; border-radius:11px; display:grid; place-items:center;
+    background:radial-gradient(circle at 50% 35%,#2c3150,#191d2b); box-shadow:inset 0 0 0 1px #333a52;}
+  .sc-ico svg{width:34px; height:34px;}
+  .sc-ico .em{font-size:22px;}
+  .sc-body{flex:1 1 auto; min-width:0;}
+  .sc-top{display:flex; align-items:center; gap:5px; font-size:13px; font-weight:900; letter-spacing:-.3px;}
+  .sc-top .tag{font-size:9.5px; font-weight:800; color:#8fa2c8; background:#222838; border-radius:5px; padding:1px 5px;}
+  .sc-sub{font-size:10.5px; color:#9AA5BC; margin-top:2px; line-height:1.35; letter-spacing:-.2px;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .sc-sub b{color:#C9BFFF;}
+  .sc-threat{margin-top:3px; font-size:10px; font-weight:800; letter-spacing:-.2px; color:#FFB067;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .abbtn{flex:0 0 auto; min-width:88px; height:46px; border-radius:12px; padding:0 10px;
+    background:linear-gradient(180deg,#8b7cf6,#6450dd); color:#fff; font-size:12px; font-weight:900; letter-spacing:-.3px;
+    box-shadow:0 3px 12px rgba(107,92,231,.45), inset 0 1px 0 rgba(255,255,255,.22); display:grid; place-items:center; gap:1px;}
+  .abbtn small{display:block; font-size:8.5px; font-weight:700; opacity:.85; letter-spacing:0;}
+  .abbtn:active{filter:brightness(.94);}
+  .abbtn[disabled]{background:#242a38; color:#69738a; box-shadow:none;}
+  .abbtn.off{background:linear-gradient(180deg,#2b3346,#222838); color:#8e99b0; box-shadow:none;}
+  .selcard.col{flex-direction:column; align-items:stretch; gap:6px; padding:8px;}
+  .dirwrap{display:flex; flex-direction:column; gap:5px; width:100%;}
+  .ghostbtn.wide{width:100%; height:26px; background:#1b202c; font-size:10.5px;}
+  .empty-hint{display:flex; align-items:center; gap:10px; width:100%;}
+  .empty-hint .e1{font-size:22px;}
+  .empty-hint .e2 b{display:block; font-size:12.5px; font-weight:900; color:#DCE3F2;}
+  .empty-hint .e2 span{display:block; font-size:10.5px; color:#828DA4; margin-top:2px;}
+
+  .dirgrid{display:grid; grid-template-columns:repeat(4,1fr); gap:6px; width:100%;}
+  .dirbtn{height:52px; border-radius:11px; background:linear-gradient(180deg,#2b2447,#1e1a33);
+    border:1px solid #4a3f7d; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;}
+  .dirbtn .ar{font-size:17px; line-height:1; color:#C9BFFF;}
+  .dirbtn .lb{font-size:9px; font-weight:800; color:#8f9bb4;}
+  .dirbtn:active{background:#3a3160;}
+  .dirbtn.hit{border-color:#8B7CF6; box-shadow:0 0 12px rgba(139,124,246,.45);}
+  .dirbtn.hit .lb{color:#FFD84D;}
+  .ghostbtn{flex:0 0 auto; height:46px; padding:0 12px; border-radius:12px; background:#232938;
+    color:#AFBACF; font-size:11.5px; font-weight:800;}
+
+  .abgrid{display:grid; grid-template-columns:repeat(3,1fr); gap:6px;}
+  .ac{background:#12151e; border:1px solid #232937; border-radius:11px; padding:5px 3px 4px;
+    display:flex; flex-direction:column; align-items:center; gap:1px; position:relative; transition:.15s;}
+  .ac .ai{font-size:14px; line-height:1.1; height:17px; display:grid; place-items:center;}
+  .ac .ai svg{width:17px; height:17px; display:block;}
+  .ac .an{font-size:10px; font-weight:800; color:#C7D0E3; letter-spacing:-.3px;}
+  .ac .ap{font-size:6.5px; letter-spacing:1.2px; color:#8B7CF6; line-height:1.2;}
+  .ac .acd{font-size:8.5px; color:#6b7690; font-weight:700;}
+  .ac.cool{opacity:.55;}
+  .ac.dead{opacity:.32;}
+  .ac.on{border-color:#8B7CF6; box-shadow:0 0 0 1px rgba(139,124,246,.6) inset, 0 0 14px rgba(139,124,246,.22);}
+
+  /* 기물 도감 (규칙 모달) */
+  .codex{display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin:7px 0 12px;}
+  .cx{display:flex; align-items:center; gap:6px; background:#141824; border:1px solid #242b3c; border-radius:11px;
+    padding:5px 7px 5px 5px; min-width:0;}
+  .cx .cxi{width:27px; height:27px; flex:0 0 auto; display:grid; place-items:center; border-radius:8px;
+    background:#E9E3F6; box-shadow:inset 0 0 0 1px rgba(42,35,64,.12);}
+  .cx .cxi.dk{background:linear-gradient(160deg,#3A3260,#1E1830);}
+  .cx .cxi svg{width:24px; height:24px; display:block;}
+  .cx .cxn{min-width:0; display:flex; flex-direction:column; gap:1px;}
+  .cx .cxn b{font-size:11px; font-weight:900; color:#E6EAF4; letter-spacing:-.3px;}
+  .cx .cxn i{font-style:normal; font-size:9px; color:#8b96ad; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+
+  .feed{flex:1 1 auto; min-height:56px; margin-bottom:2px; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end;
+    gap:2px; padding:7px 9px; font-size:10px; color:#606B82; line-height:1.45; letter-spacing:-.2px;
+    background:#0b0d14; border:1px solid #1a1e29; border-radius:11px;}
+  .feed div{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .feed div:last-child{color:#C3CDE2; font-weight:800;}
+  .feed .ph{color:#4c5568;}
+  .feed.empty{justify-content:flex-start;}
+
+  .foot{display:flex; align-items:center; gap:6px; flex:0 0 auto; min-height:40px; margin-top:auto;}
+  .caps{flex:1 1 0; min-width:0; display:flex; align-items:center; gap:3px; height:20px; overflow:hidden;}
+  .caps .cl{font-size:8.5px; font-weight:900; color:#5f6a80; flex:0 0 auto;}
+  .caps .cs{display:flex; gap:1px; align-items:center; min-width:0;}
+  .caps .cs svg{width:13px; height:13px; opacity:.85;}
+  .snd{width:28px; height:24px; border-radius:7px; background:#1b2029; color:#9aa5bb; font-size:12px; flex:0 0 auto;}
+  .snd.off{color:#5b6478;}
+
+  /* ───── 모달 ───── */
+  .modal{position:fixed; inset:0; z-index:100; display:none; align-items:flex-end; justify-content:center;
+    background:rgba(3,4,9,.72); backdrop-filter:blur(3px);}
+  .modal.open{display:flex;}
+  .sheet{width:100%; max-width:430px; max-height:88dvh; display:flex; flex-direction:column;
+    background:linear-gradient(#171b26,#0f1119); border:1px solid #2b3145; border-bottom:0;
+    border-radius:18px 18px 0 0; box-shadow:0 -10px 40px rgba(0,0,0,.6); animation:up .22s ease-out;}
+  @keyframes up{from{transform:translateY(40px)}to{transform:none}}
+  .sheet-head{display:flex; align-items:center; gap:8px; padding:12px 14px 8px; border-bottom:1px solid #222836;}
+  .sheet-head h2{margin:0; font-size:15px; font-weight:900; letter-spacing:-.4px; flex:1;}
+  .sheet-x{width:30px; height:30px; border-radius:9px; background:#222836; color:#9aa5bb; font-size:13px;}
+  .sheet-body{padding:12px 14px 16px; overflow-y:auto; font-size:12px; line-height:1.62; color:#B9C3D6;}
+  .sheet-foot{padding:10px 14px calc(14px + env(safe-area-inset-bottom)); display:flex; gap:8px;
+    border-top:1px solid #222836; background:linear-gradient(#151925,#0f1119);}
+  .sheet-foot .big{flex:1 1 0; height:46px; border-radius:12px; font-size:13px; font-weight:900; letter-spacing:-.3px;
+    background:#232a3a; color:#D6DEEE;}
+  .sheet-foot .big.pri{background:linear-gradient(180deg,#8b7cf6,#6653e0); color:#fff; box-shadow:0 3px 14px rgba(107,92,231,.45);}
+  .rules h3{font-size:12px; color:#fff; margin:14px 0 6px; letter-spacing:-.3px; display:flex; align-items:center; gap:6px;}
+  .rules h3:first-child{margin-top:0;}
+  .rules p{margin:0 0 6px;}
+  .rules ul{margin:0 0 8px; padding-left:16px;}
+  .rules li{margin:2px 0;}
+  .rules .ab{background:#131722; border:1px solid #232a39; border-radius:10px; padding:8px 10px; margin:0 0 6px;}
+  .rules .ab b{color:#DCD3FF; font-size:12px;}
+  .rules .ab span{display:block; color:#8f9ab1; font-size:10.5px; margin-top:1px;}
+  .rules .ab p{margin:4px 0 0; font-size:11.5px; color:#a9b4c9;}
+  .rules .tagline{display:inline-block; font-size:9.5px; font-weight:800; color:#8B7CF6;
+    background:rgba(139,124,246,.13); border-radius:5px; padding:1px 6px; margin-left:4px;}
+  .modeSel{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;}
+  .modeBtn{background:#141822; border:1.5px solid #262d3e; border-radius:13px; padding:12px 8px; text-align:center;}
+  .modeBtn .m1{font-size:20px;}
+  .modeBtn .m2{font-size:12px; font-weight:900; margin-top:3px; color:#D6DEEE;}
+  .modeBtn .m3{font-size:9.5px; color:#78839a; margin-top:2px;}
+  .modeBtn.on{border-color:#8B7CF6; background:linear-gradient(180deg,#241f42,#191527);
+    box-shadow:0 0 18px rgba(139,124,246,.22);}
+  .modeBtn.on .m2{color:#C9BFFF;}
+  .resultEm{font-size:44px; text-align:center; margin:6px 0 2px;}
+  .resultT{text-align:center; font-size:19px; font-weight:900; letter-spacing:-.5px; color:#fff;}
+  .resultS{text-align:center; font-size:11.5px; color:#8f9ab1; margin-top:5px;}
+
+  @media (max-height: 730px){
+    .feed{display:none;}
+    .board{width:min(calc(100vw - 16px), calc(100dvh - 334px), 430px);}
+    .selcard{padding:6px; min-height:56px;}
+    .sc-ico{width:38px; height:38px;}
+    .sc-ico svg{width:29px; height:29px;}
+    .abbtn{height:40px; min-width:78px; font-size:11px;}
+    .ac{padding:4px 2px 3px;}
+    .ac .ai{font-size:12.5px; height:15px;}
+    .ac .ai svg{width:15px; height:15px;}
+    .dock{gap:5px; padding:5px 8px 6px;}
+    .empty-hint .e2 b{font-size:12px;}
+    .foot{min-height:36px;}
+    .undopill{height:36px; font-size:11.5px; padding:0 12px 0 10px;}
+    .undopill .ui{font-size:14px;}
+    /* 작은 화면에서 조준(광선·성벽·앙파상) 중에는 초능력 그리드를 접어 하단 버튼이 잘리지 않게 한다 */
+    .abgrid.hidetarget{display:none;}
+  }
+  /* 토스트 */
+  .toast{position:fixed; left:50%; bottom:calc(58px + env(safe-area-inset-bottom)); transform:translate(-50%,14px);
+    background:rgba(24,20,44,.96); border:1px solid #4b3f85; color:#E6E0FF; font-size:11.5px; font-weight:800;
+    padding:9px 14px; border-radius:12px; box-shadow:0 8px 26px rgba(0,0,0,.6); opacity:0; pointer-events:none;
+    transition:.22s; z-index:200; max-width:88vw; text-align:center; line-height:1.4;}
+  .toast.show{opacity:1; transform:translate(-50%,0);}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <a class="back" id="backLink" href="../" hidden>←<span>비서실</span></a>
+    <div class="brand">
+      <span class="lg">♟️</span>
+      <div class="tx">
+        <div class="t1">초능력 체스</div>
+        <div class="t2" id="modeLabel">AI 대전 · 백</div>
+      </div>
+    </div>
+    <div class="tacts">
+      <button class="ibtn" id="btnRules" aria-label="규칙">?</button>
+      <button class="ibtn primary" id="btnNew">새 게임</button>
+    </div>
+  </div>
+
+  <div class="banner">
+    <span class="turn-dot w" id="turnDot"></span>
+    <span class="bt" id="bannerText">백 차례</span>
+    <span class="chipm" id="bannerChip">🤖 AI</span>
+  </div>
+
+  <div class="board-area">
+    <div class="board" id="board">
+      <svg class="fx" id="fx" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+
+  <div class="dock" id="dock">
+    <div class="selcard" id="selCard"></div>
+    <div class="abgrid" id="abGrid"></div>
+    <div class="feed" id="feed"></div>
+    <div class="foot">
+      <div class="caps"><span class="cl">백</span><span class="cs" id="capW"></span></div>
+      <div class="caps"><span class="cl">흑</span><span class="cs" id="capB"></span></div>
+      <button class="undopill" id="btnUndo" aria-label="되돌리기"><span class="ui">↩</span><span class="ul">되돌리기</span></button>
+      <button class="snd" id="btnSnd" aria-label="소리">🔊</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="sheet" id="sheet">
+    <div class="sheet-head">
+      <h2 id="sheetTitle">규칙</h2>
+      <button class="sheet-x" id="sheetX">✕</button>
+    </div>
+    <div class="sheet-body" id="sheetBody"></div>
+    <div class="sheet-foot" id="sheetFoot"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ══════════════════════════════════════════════════════════════
+   초능력 체스 · single file
+   기물 그림: 초능력 전용 커스텀 SVG 아이콘 12종 (백 6 · 흑 6)
+     %F% 몸통 · %S% 외곽선 · %D% 짙은 음영 · %A% 네온 포인트 · %B% 보조 포인트
+   ══════════════════════════════════════════════════════════════ */
+const PIECES = {"w":{"p":"<g fill=\"none\" stroke=\"%A%\" stroke-width=\"1.5\" stroke-linecap=\"round\" opacity=\".45\"><path d=\"M7.2,29.6 C3.8,26.4 3.4,22.4 5.4,18.4\"/><path d=\"M37.8,29.6 C41.2,26.4 41.6,22.4 39.6,18.4\"/></g><g transform=\"translate(9.8,17.6) rotate(-14) scale(1.02,1.02)\"><path d=\"M1.2,-6.4 L-3.6,0.4 L-0.4,0.4 L-1.8,6.4 L3.4,-0.8 L0.2,-0.8 Z\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.1\" stroke-linejoin=\"round\"/></g><g transform=\"translate(35.2,17.6) rotate(14) scale(-1.02,-1.02)\"><path d=\"M1.2,-6.4 L-3.6,0.4 L-0.4,0.4 L-1.8,6.4 L3.4,-0.8 L0.2,-0.8 Z\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.1\" stroke-linejoin=\"round\"/></g><g fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><circle cx=\"22.5\" cy=\"10.4\" r=\"5.3\"/><path d=\"M18.8,16.8 C16.6,18.6 15.4,20.2 14.6,22.4 C13.8,24.5 13.4,26.4 13.4,28.2 L31.6,28.2 C31.6,26.4 31.2,24.5 30.4,22.4 C29.6,20.2 28.4,18.6 26.2,16.8 Z\"/><path d=\"M12.8,27.4 L32.2,27.4 L33,30.6 L12,30.6 Z\"/><path d=\"M10.4,30.2 L34.6,30.2 L36.2,34.6 L8.8,34.6 Z\"/></g><path d=\"M27,17.4 C28.8,19.6 30,22.6 30.2,26.6 L27.4,26.6 C27.2,22.6 26.2,19.6 24.6,17.4 Z\" fill=\"%S%\" opacity=\".14\" stroke=\"none\"/><path d=\"M18.8,22.6 C18.2,24.2 17.8,25.8 17.8,27 L19.4,27 C19.5,25.6 19.9,24.2 20.5,22.8 Z\" fill=\"#FFFFFF\" opacity=\".45\" stroke=\"none\"/><path d=\"M24.6,17.2 L18.8,24.6 L22.4,24.6 L20.4,29.4 L26.6,21.8 L23,21.8 Z\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.1\" stroke-linejoin=\"round\"/>","n":"<g fill=\"none\" stroke=\"%A%\" stroke-width=\"1.4\" stroke-linecap=\"round\" opacity=\".38\"><path d=\"M7.6,30.6 C4.4,27.4 3.8,23.4 5.4,19.2\"/><path d=\"M37.4,30.6 C40.6,27.4 41.2,23.4 39.6,19.2\"/></g><path d=\"M11,31.8 L34,31.8 L35,34.6 L10,34.6 Z\" fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/><g transform=\"translate(20,0.2) scale(0.83) translate(-22.5,0)\" fill=\"%F%\" stroke=\"%S%\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18 Z\"/><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,13.4 13.6,12 13.9,10.2 C 12.5,8.4 12.1,6.2 12.9,3.8 C 14.7,6.2 16.2,8.2 16.6,10.2 L 18.6,10.2 C 18.3,7.6 19.4,5.2 21.4,3.6 C 22.4,6.2 22.3,8.6 21.8,10.2 Z\"/></g><g transform=\"translate(20,0.2) scale(0.83) translate(-22.5,0)\"><path d=\"M20.4,12.4 C26.4,11 32.6,12.8 36.8,16.4 L35.4,19.6 C30.8,16 25.2,14.6 20.2,15.8 Z\" fill=\"%D%\" stroke=\"%S%\" stroke-width=\"1.3\" stroke-linejoin=\"round\"/><path d=\"M32.4,15.6 L36.8,17.8 L33,19 Z\" fill=\"%A%\" stroke=\"none\"/><path d=\"M33.8,16.9 L36.4,18\" stroke=\"%A%\" stroke-width=\"3.2\" stroke-linecap=\"round\" opacity=\".28\"/><path d=\"M35.6,20.6 L37.4,21.4\" stroke=\"%S%\" stroke-width=\"1.3\" stroke-linecap=\"round\" opacity=\".7\"/><g fill=\"%B%\" stroke=\"%S%\" stroke-width=\"1.3\" stroke-linejoin=\"round\"><g transform=\"translate(27.6,27.6) rotate(40) scale(1.1)\"><path d=\"M0,-9.6 L1.9,-2.8 L1.9,2.2 L0,3.4 L-1.9,2.2 L-1.9,-2.8 Z\"/><path d=\"M-4.3,2.2 L4.3,2.2 L4.3,4.1 L-4.3,4.1 Z\"/><path d=\"M-1.25,4.1 L1.25,4.1 L1.25,8.4 L-1.25,8.4 Z\"/><circle cx=\"0\" cy=\"9.8\" r=\"1.45\"/></g></g></g><g transform=\"translate(20,0.2) scale(0.83) translate(-22.5,0)\"><path d=\"M28,22 C29.4,24.4 30,27 29.8,29 L27,29 C27.4,26.6 26.8,24 25.4,21.8 Z\" fill=\"%S%\" opacity=\".14\" stroke=\"none\"/></g>","b":"<path d=\"M23,15.6 L35.6,3.8\" stroke=\"%A%\" stroke-width=\"5.5\" stroke-linecap=\"round\" opacity=\".14\"/><path d=\"M23,15.6 L35.6,3.8\" stroke=\"%A%\" stroke-width=\"1.5\" stroke-linecap=\"round\" opacity=\".9\"/><g fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M22.5,5 C20.6,8.4 17.4,12.4 17,17.4 C16.6,22.2 19.2,25.4 22.5,25.4 C25.8,25.4 28.4,22.2 28,17.4 C27.6,12.4 24.4,8.4 22.5,5 Z\"/><path d=\"M15.2,25.6 L29.8,25.6 L31,29 L14,29 Z\"/><path d=\"M16.8,28.6 L28.2,28.6 L29.6,32 L15.4,32 Z\"/><path d=\"M10.6,31.6 L34.4,31.6 L36.2,34.6 L8.8,34.6 Z\"/></g><g stroke=\"%B%\" stroke-width=\"2.2\" stroke-linecap=\"round\" fill=\"none\"><path d=\"M22.5,1.2 L22.5,7\"/><path d=\"M19.7,3.6 L25.3,3.6\"/></g><path d=\"M18.2,20.4 C20.2,21.4 24.8,21.4 26.8,20.4\" fill=\"none\" stroke=\"%S%\" stroke-width=\"1.3\" opacity=\".55\" stroke-linecap=\"round\"/><path d=\"M22.5,9.6 L23.8,15.6\" fill=\"none\" stroke=\"%S%\" stroke-width=\"1.4\" opacity=\".5\" stroke-linecap=\"round\"/><path d=\"M22.5,13.4 L25.4,17 L22.5,20.6 L19.6,17 Z\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.2\" stroke-linejoin=\"round\"/><path d=\"M22.5,15.2 L22.5,18.8\" stroke=\"%F%\" stroke-width=\"1\" stroke-linecap=\"round\" opacity=\".8\"/><g fill=\"none\" stroke=\"%A%\" stroke-width=\"1.4\" stroke-linecap=\"round\"><circle cx=\"38\" cy=\"3.4\" r=\"4\"/><path d=\"M38,-1.4 L38,1 M38,5.8 L38,8.2 M33.6,3.4 L35.2,3.4 M40.8,3.4 L42.4,3.4\"/></g><circle cx=\"38\" cy=\"3.4\" r=\"1.1\" fill=\"%A%\" stroke=\"none\"/><path d=\"M25.8,10 C27.4,13 28.2,16.6 27.8,21 L25.6,21 C26.2,17 25.8,13.2 24.4,10.4 Z\" fill=\"%S%\" opacity=\".13\" stroke=\"none\"/>","r":"<g fill=\"%A%\" fill-opacity=\".2\" stroke=\"%A%\" stroke-width=\"1.3\" stroke-linejoin=\"round\"><path d=\"M3,26.6 h4.6 v4.4 h-4.6 z\"/><path d=\"M4.4,21.4 h4.2 v4.4 h-4.2 z\"/><path d=\"M37.4,26.6 h4.6 v4.4 h-4.6 z\"/><path d=\"M36.4,21.4 h4.2 v4.4 h-4.2 z\"/></g><g fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M10,7.4 L14.4,7.4 L14.4,11.2 L16.8,11.2 L16.8,7.4 L21,7.4 L21,11.2 L23.6,11.2 L23.6,7.4 L27.8,7.4 L27.8,11.2 L30.2,11.2 L30.2,7.4 L34.6,7.4 L34.6,17 L10,17 Z\"/><path d=\"M13,16.6 L32,16.6 L30.6,21.4 L14.4,21.4 Z\"/><path d=\"M14.6,21 L30.4,21 L32,30 L13,30 Z\"/><path d=\"M10.4,29.6 L34.6,29.6 L36.2,34.6 L8.8,34.6 Z\"/></g><g stroke=\"%A%\" stroke-width=\"1.8\" stroke-linecap=\"round\" fill=\"none\"><path d=\"M10.4,7.6 L14,7.6\"/><path d=\"M17.2,7.6 L20.6,7.6\"/><path d=\"M24,7.6 L27.4,7.6\"/><path d=\"M30.6,7.6 L34.2,7.6\"/></g><g stroke=\"%S%\" stroke-width=\"1\" opacity=\".4\" fill=\"none\"><path d=\"M13.2,24.8 L20,24.8 M24.8,24.8 L31.4,24.8\"/><path d=\"M18.4,21.4 L18.4,24.4 M26.4,21.4 L26.4,24.4\"/><path d=\"M12.8,27.6 L31,27.6\"/></g><path d=\"M22.5,19.8 L28.6,22 L28.6,26 C28.6,29.2 25.6,31.2 22.5,32.4 C19.4,31.2 16.4,29.2 16.4,26 L16.4,22 Z\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><path d=\"M22.5,22.4 L25,26.6 L22.5,30 L20,26.6 Z\" fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M27.6,17.2 L30.6,17.2 L29.6,21 L28.8,21 Z\" fill=\"%S%\" opacity=\".16\" stroke=\"none\"/>","q":"<g fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.2\" stroke-linejoin=\"round\" opacity=\".95\"><path d=\"M 13.4,26.6 C 9.6,25.4 6.6,22.8 4.6,19 C 6,20.8 7.8,21.8 9.8,22.2 C 6.4,20 3.8,16.8 2.4,12.8 C 4,15.2 6,16.8 8.4,17.6 C 4.8,14.6 2.4,10.6 1.2,5.8 C 3.6,9.8 6.6,12.8 10,15 C 7.6,11.4 6.2,7.6 6,3.4 C 8.6,7.8 11.4,11.2 14,13.8 Z\" transform=\"translate(0,-2.6)\"/><path d=\"M 13.4,26.6 C 9.6,25.4 6.6,22.8 4.6,19 C 6,20.8 7.8,21.8 9.8,22.2 C 6.4,20 3.8,16.8 2.4,12.8 C 4,15.2 6,16.8 8.4,17.6 C 4.8,14.6 2.4,10.6 1.2,5.8 C 3.6,9.8 6.6,12.8 10,15 C 7.6,11.4 6.2,7.6 6,3.4 C 8.6,7.8 11.4,11.2 14,13.8 Z\" transform=\"translate(45,-2.6) scale(-1,1)\"/></g><g fill=\"none\" stroke=\"%F%\" stroke-width=\".9\" opacity=\".5\" stroke-linecap=\"round\"><path d=\"M15,22.4 C12,20.6 9.6,18 8,14.6\"/><path d=\"M15,19.8 C12,18 9.6,15.4 8,12\" transform=\"translate(45,0) scale(-1,1)\"/></g><g fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M11,17.6 L9.6,10.2 L13.2,14.4 L15.4,6.8 L19,13.6 L22.5,4.4 L26,13.6 L29.6,6.8 L31.8,14.4 L35.4,10.2 L34,17.6 Z\"/><path d=\"M10.8,17.2 L34.2,17.2 L33,21 L12,21 Z\"/><path d=\"M13.4,20.6 L31.6,20.6 L33.4,28.4 L11.6,28.4 Z\"/><path d=\"M10.6,28 L34.4,28 L36.2,34.6 L8.8,34.6 Z\"/></g><g fill=\"%B%\" stroke=\"%S%\" stroke-width=\"1.1\"><circle cx=\"9.5\" cy=\"9.2\" r=\"1.5\"/><circle cx=\"15.4\" cy=\"5.8\" r=\"1.5\"/><circle cx=\"22.5\" cy=\"3.3\" r=\"1.7\"/><circle cx=\"29.6\" cy=\"5.8\" r=\"1.5\"/><circle cx=\"35.5\" cy=\"9.2\" r=\"1.5\"/></g><circle cx=\"22.5\" cy=\"24.4\" r=\"1.9\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1\"/><path d=\"M15.8,24.4 L19.6,24.4 M25.4,24.4 L29.2,24.4\" stroke=\"%B%\" stroke-width=\"1.4\" stroke-linecap=\"round\"/><path d=\"M27.6,21.4 L31,21.4 L32.4,27 L29.4,27 Z\" fill=\"%S%\" opacity=\".14\" stroke=\"none\"/><path d=\"M22.5,17.4 L34,17.4 L33,21 L23.4,21 Z\" fill=\"%S%\" opacity=\".1\" stroke=\"none\"/>","k":"<g fill=\"%A%\" fill-opacity=\".22\" stroke=\"%A%\" stroke-width=\"1.3\" stroke-linejoin=\"round\"><path d=\"M 11.8,17.4 L 10.4,10.4 L 14,14.2 L 16.6,7.2 L 19.8,13.4 L 22.5,10.6 L 25.2,13.4 L 28.4,7.2 L 31,14.2 L 34.6,10.4 L 33.2,17.4 Z\" transform=\"translate(-1.4,-.6) translate(22.5,16) scale(.78) translate(-22.5,-16) translate(-5.6,0)\"/><path d=\"M 11.8,17.4 L 10.4,10.4 L 14,14.2 L 16.6,7.2 L 19.8,13.4 L 22.5,10.6 L 25.2,13.4 L 28.4,7.2 L 31,14.2 L 34.6,10.4 L 33.2,17.4 Z\" transform=\"translate(-1.4,-.6) translate(22.5,16) scale(.78) translate(-22.5,-16) translate(5.6,0)\"/></g><g fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M 11.8,17.4 L 10.4,10.4 L 14,14.2 L 16.6,7.2 L 19.8,13.4 L 22.5,10.6 L 25.2,13.4 L 28.4,7.2 L 31,14.2 L 34.6,10.4 L 33.2,17.4 Z\"/><path d=\"M11.4,17 L33.6,17 L32.4,20.9 L12.6,20.9 Z\"/><path d=\"M13.8,20.6 L31.2,20.6 L33,28.2 L12,28.2 Z\"/><path d=\"M10.8,27.8 L34.2,27.8 L36.2,34.6 L8.8,34.6 Z\"/></g><g stroke=\"%B%\" stroke-width=\"2.5\" stroke-linecap=\"round\" fill=\"none\"><path d=\"M22.5,2 L22.5,10\"/><path d=\"M19.2,4.8 L25.8,4.8\"/></g><circle cx=\"22.5\" cy=\"13\" r=\"1.6\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1\"/><path d=\"M18.2,22.4 C20.6,21.2 24.4,21.2 26.8,22.4 C27.6,24.8 26.6,27.6 24.5,28.6 C23.9,29 23.2,28.4 22.5,28.4 C21.8,28.4 21.1,29 20.5,28.6 C18.4,27.6 17.4,24.8 18.2,22.4 Z\" fill=\"%B%\" stroke=\"%S%\" stroke-width=\"1.3\" stroke-linejoin=\"round\"/><path d=\"M19.4,24 L21.4,25 L19.6,25.9 Z\" fill=\"%S%\" stroke=\"none\"/><path d=\"M25.6,24 L23.6,25 L25.4,25.9 Z\" fill=\"%S%\" stroke=\"none\"/><path d=\"M22.5,26.3 L22.5,27.4\" stroke=\"%S%\" stroke-width=\"1.1\" stroke-linecap=\"round\"/><path d=\"M27.8,21 L31.4,21 L32.6,27.4 L29.6,27.4 Z\" fill=\"%S%\" opacity=\".14\" stroke=\"none\"/>"},"b":{"p":"<g fill=\"none\" stroke=\"%A%\" stroke-width=\"1.5\" stroke-linecap=\"round\" opacity=\".45\"><path d=\"M7.2,29.6 C3.8,26.4 3.4,22.4 5.4,18.4\"/><path d=\"M37.8,29.6 C41.2,26.4 41.6,22.4 39.6,18.4\"/></g><g transform=\"translate(9.8,17.6) rotate(-14) scale(1.02,1.02)\"><path d=\"M1.2,-6.4 L-3.6,0.4 L-0.4,0.4 L-1.8,6.4 L3.4,-0.8 L0.2,-0.8 Z\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.1\" stroke-linejoin=\"round\"/></g><g transform=\"translate(35.2,17.6) rotate(14) scale(-1.02,-1.02)\"><path d=\"M1.2,-6.4 L-3.6,0.4 L-0.4,0.4 L-1.8,6.4 L3.4,-0.8 L0.2,-0.8 Z\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.1\" stroke-linejoin=\"round\"/></g><g fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><circle cx=\"22.5\" cy=\"10.4\" r=\"5.3\"/><path d=\"M18.8,16.8 C16.6,18.6 15.4,20.2 14.6,22.4 C13.8,24.5 13.4,26.4 13.4,28.2 L31.6,28.2 C31.6,26.4 31.2,24.5 30.4,22.4 C29.6,20.2 28.4,18.6 26.2,16.8 Z\"/><path d=\"M12.8,27.4 L32.2,27.4 L33,30.6 L12,30.6 Z\"/><path d=\"M10.4,30.2 L34.6,30.2 L36.2,34.6 L8.8,34.6 Z\"/></g><path d=\"M27,17.4 C28.8,19.6 30,22.6 30.2,26.6 L27.4,26.6 C27.2,22.6 26.2,19.6 24.6,17.4 Z\" fill=\"%S%\" opacity=\".14\" stroke=\"none\"/><path d=\"M18.8,22.6 C18.2,24.2 17.8,25.8 17.8,27 L19.4,27 C19.5,25.6 19.9,24.2 20.5,22.8 Z\" fill=\"#FFFFFF\" opacity=\".45\" stroke=\"none\"/><path d=\"M24.6,17.2 L18.8,24.6 L22.4,24.6 L20.4,29.4 L26.6,21.8 L23,21.8 Z\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.1\" stroke-linejoin=\"round\"/>","n":"<g fill=\"none\" stroke=\"%A%\" stroke-width=\"1.4\" stroke-linecap=\"round\" opacity=\".38\"><path d=\"M7.6,30.6 C4.4,27.4 3.8,23.4 5.4,19.2\"/><path d=\"M37.4,30.6 C40.6,27.4 41.2,23.4 39.6,19.2\"/></g><path d=\"M11,31.8 L34,31.8 L35,34.6 L10,34.6 Z\" fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/><g transform=\"translate(20,0.2) scale(0.83) translate(-22.5,0)\" fill=\"%F%\" stroke=\"%S%\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18 Z\"/><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,13.4 13.6,12 13.9,10.2 C 12.5,8.4 12.1,6.2 12.9,3.8 C 14.7,6.2 16.2,8.2 16.6,10.2 L 18.6,10.2 C 18.3,7.6 19.4,5.2 21.4,3.6 C 22.4,6.2 22.3,8.6 21.8,10.2 Z\"/></g><g transform=\"translate(20,0.2) scale(0.83) translate(-22.5,0)\"><path d=\"M20.4,12.4 C26.4,11 32.6,12.8 36.8,16.4 L35.4,19.6 C30.8,16 25.2,14.6 20.2,15.8 Z\" fill=\"%D%\" stroke=\"%S%\" stroke-width=\"1.3\" stroke-linejoin=\"round\"/><path d=\"M32.4,15.6 L36.8,17.8 L33,19 Z\" fill=\"%A%\" stroke=\"none\"/><path d=\"M33.8,16.9 L36.4,18\" stroke=\"%A%\" stroke-width=\"3.2\" stroke-linecap=\"round\" opacity=\".28\"/><path d=\"M35.6,20.6 L37.4,21.4\" stroke=\"%S%\" stroke-width=\"1.3\" stroke-linecap=\"round\" opacity=\".7\"/><g fill=\"%B%\" stroke=\"%S%\" stroke-width=\"1.3\" stroke-linejoin=\"round\"><g transform=\"translate(27.6,27.6) rotate(40) scale(1.1)\"><path d=\"M0,-9.6 L1.9,-2.8 L1.9,2.2 L0,3.4 L-1.9,2.2 L-1.9,-2.8 Z\"/><path d=\"M-4.3,2.2 L4.3,2.2 L4.3,4.1 L-4.3,4.1 Z\"/><path d=\"M-1.25,4.1 L1.25,4.1 L1.25,8.4 L-1.25,8.4 Z\"/><circle cx=\"0\" cy=\"9.8\" r=\"1.45\"/></g></g></g><g transform=\"translate(20,0.2) scale(0.83) translate(-22.5,0)\"><path d=\"M28,22 C29.4,24.4 30,27 29.8,29 L27,29 C27.4,26.6 26.8,24 25.4,21.8 Z\" fill=\"%S%\" opacity=\".14\" stroke=\"none\"/></g>","b":"<path d=\"M23,15.6 L35.6,3.8\" stroke=\"%A%\" stroke-width=\"5.5\" stroke-linecap=\"round\" opacity=\".14\"/><path d=\"M23,15.6 L35.6,3.8\" stroke=\"%A%\" stroke-width=\"1.5\" stroke-linecap=\"round\" opacity=\".9\"/><g fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M22.5,5 C20.6,8.4 17.4,12.4 17,17.4 C16.6,22.2 19.2,25.4 22.5,25.4 C25.8,25.4 28.4,22.2 28,17.4 C27.6,12.4 24.4,8.4 22.5,5 Z\"/><path d=\"M15.2,25.6 L29.8,25.6 L31,29 L14,29 Z\"/><path d=\"M16.8,28.6 L28.2,28.6 L29.6,32 L15.4,32 Z\"/><path d=\"M10.6,31.6 L34.4,31.6 L36.2,34.6 L8.8,34.6 Z\"/></g><g stroke=\"%B%\" stroke-width=\"2.2\" stroke-linecap=\"round\" fill=\"none\"><path d=\"M22.5,1.2 L22.5,7\"/><path d=\"M19.7,3.6 L25.3,3.6\"/></g><path d=\"M18.2,20.4 C20.2,21.4 24.8,21.4 26.8,20.4\" fill=\"none\" stroke=\"%S%\" stroke-width=\"1.3\" opacity=\".55\" stroke-linecap=\"round\"/><path d=\"M22.5,9.6 L23.8,15.6\" fill=\"none\" stroke=\"%S%\" stroke-width=\"1.4\" opacity=\".5\" stroke-linecap=\"round\"/><path d=\"M22.5,13.4 L25.4,17 L22.5,20.6 L19.6,17 Z\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.2\" stroke-linejoin=\"round\"/><path d=\"M22.5,15.2 L22.5,18.8\" stroke=\"%F%\" stroke-width=\"1\" stroke-linecap=\"round\" opacity=\".8\"/><g fill=\"none\" stroke=\"%A%\" stroke-width=\"1.4\" stroke-linecap=\"round\"><circle cx=\"38\" cy=\"3.4\" r=\"4\"/><path d=\"M38,-1.4 L38,1 M38,5.8 L38,8.2 M33.6,3.4 L35.2,3.4 M40.8,3.4 L42.4,3.4\"/></g><circle cx=\"38\" cy=\"3.4\" r=\"1.1\" fill=\"%A%\" stroke=\"none\"/><path d=\"M25.8,10 C27.4,13 28.2,16.6 27.8,21 L25.6,21 C26.2,17 25.8,13.2 24.4,10.4 Z\" fill=\"%S%\" opacity=\".13\" stroke=\"none\"/>","r":"<g fill=\"%A%\" fill-opacity=\".2\" stroke=\"%A%\" stroke-width=\"1.3\" stroke-linejoin=\"round\"><path d=\"M3,26.6 h4.6 v4.4 h-4.6 z\"/><path d=\"M4.4,21.4 h4.2 v4.4 h-4.2 z\"/><path d=\"M37.4,26.6 h4.6 v4.4 h-4.6 z\"/><path d=\"M36.4,21.4 h4.2 v4.4 h-4.2 z\"/></g><g fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M10,7.4 L14.4,7.4 L14.4,11.2 L16.8,11.2 L16.8,7.4 L21,7.4 L21,11.2 L23.6,11.2 L23.6,7.4 L27.8,7.4 L27.8,11.2 L30.2,11.2 L30.2,7.4 L34.6,7.4 L34.6,17 L10,17 Z\"/><path d=\"M13,16.6 L32,16.6 L30.6,21.4 L14.4,21.4 Z\"/><path d=\"M14.6,21 L30.4,21 L32,30 L13,30 Z\"/><path d=\"M10.4,29.6 L34.6,29.6 L36.2,34.6 L8.8,34.6 Z\"/></g><g stroke=\"%A%\" stroke-width=\"1.8\" stroke-linecap=\"round\" fill=\"none\"><path d=\"M10.4,7.6 L14,7.6\"/><path d=\"M17.2,7.6 L20.6,7.6\"/><path d=\"M24,7.6 L27.4,7.6\"/><path d=\"M30.6,7.6 L34.2,7.6\"/></g><g stroke=\"%S%\" stroke-width=\"1\" opacity=\".4\" fill=\"none\"><path d=\"M13.2,24.8 L20,24.8 M24.8,24.8 L31.4,24.8\"/><path d=\"M18.4,21.4 L18.4,24.4 M26.4,21.4 L26.4,24.4\"/><path d=\"M12.8,27.6 L31,27.6\"/></g><path d=\"M22.5,19.8 L28.6,22 L28.6,26 C28.6,29.2 25.6,31.2 22.5,32.4 C19.4,31.2 16.4,29.2 16.4,26 L16.4,22 Z\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><path d=\"M22.5,22.4 L25,26.6 L22.5,30 L20,26.6 Z\" fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M27.6,17.2 L30.6,17.2 L29.6,21 L28.8,21 Z\" fill=\"%S%\" opacity=\".16\" stroke=\"none\"/>","q":"<g fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1.2\" stroke-linejoin=\"round\" opacity=\".95\"><path d=\"M 13.4,26.6 C 9.6,25.4 6.6,22.8 4.6,19 C 6,20.8 7.8,21.8 9.8,22.2 C 6.4,20 3.8,16.8 2.4,12.8 C 4,15.2 6,16.8 8.4,17.6 C 4.8,14.6 2.4,10.6 1.2,5.8 C 3.6,9.8 6.6,12.8 10,15 C 7.6,11.4 6.2,7.6 6,3.4 C 8.6,7.8 11.4,11.2 14,13.8 Z\" transform=\"translate(0,-2.6)\"/><path d=\"M 13.4,26.6 C 9.6,25.4 6.6,22.8 4.6,19 C 6,20.8 7.8,21.8 9.8,22.2 C 6.4,20 3.8,16.8 2.4,12.8 C 4,15.2 6,16.8 8.4,17.6 C 4.8,14.6 2.4,10.6 1.2,5.8 C 3.6,9.8 6.6,12.8 10,15 C 7.6,11.4 6.2,7.6 6,3.4 C 8.6,7.8 11.4,11.2 14,13.8 Z\" transform=\"translate(45,-2.6) scale(-1,1)\"/></g><g fill=\"none\" stroke=\"%F%\" stroke-width=\".9\" opacity=\".5\" stroke-linecap=\"round\"><path d=\"M15,22.4 C12,20.6 9.6,18 8,14.6\"/><path d=\"M15,19.8 C12,18 9.6,15.4 8,12\" transform=\"translate(45,0) scale(-1,1)\"/></g><g fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M11,17.6 L9.6,10.2 L13.2,14.4 L15.4,6.8 L19,13.6 L22.5,4.4 L26,13.6 L29.6,6.8 L31.8,14.4 L35.4,10.2 L34,17.6 Z\"/><path d=\"M10.8,17.2 L34.2,17.2 L33,21 L12,21 Z\"/><path d=\"M13.4,20.6 L31.6,20.6 L33.4,28.4 L11.6,28.4 Z\"/><path d=\"M10.6,28 L34.4,28 L36.2,34.6 L8.8,34.6 Z\"/></g><g fill=\"%B%\" stroke=\"%S%\" stroke-width=\"1.1\"><circle cx=\"9.5\" cy=\"9.2\" r=\"1.5\"/><circle cx=\"15.4\" cy=\"5.8\" r=\"1.5\"/><circle cx=\"22.5\" cy=\"3.3\" r=\"1.7\"/><circle cx=\"29.6\" cy=\"5.8\" r=\"1.5\"/><circle cx=\"35.5\" cy=\"9.2\" r=\"1.5\"/></g><circle cx=\"22.5\" cy=\"24.4\" r=\"1.9\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1\"/><path d=\"M15.8,24.4 L19.6,24.4 M25.4,24.4 L29.2,24.4\" stroke=\"%B%\" stroke-width=\"1.4\" stroke-linecap=\"round\"/><path d=\"M27.6,21.4 L31,21.4 L32.4,27 L29.4,27 Z\" fill=\"%S%\" opacity=\".14\" stroke=\"none\"/><path d=\"M22.5,17.4 L34,17.4 L33,21 L23.4,21 Z\" fill=\"%S%\" opacity=\".1\" stroke=\"none\"/>","k":"<g fill=\"%A%\" fill-opacity=\".22\" stroke=\"%A%\" stroke-width=\"1.3\" stroke-linejoin=\"round\"><path d=\"M 11.8,17.4 L 10.4,10.4 L 14,14.2 L 16.6,7.2 L 19.8,13.4 L 22.5,10.6 L 25.2,13.4 L 28.4,7.2 L 31,14.2 L 34.6,10.4 L 33.2,17.4 Z\" transform=\"translate(-1.4,-.6) translate(22.5,16) scale(.78) translate(-22.5,-16) translate(-5.6,0)\"/><path d=\"M 11.8,17.4 L 10.4,10.4 L 14,14.2 L 16.6,7.2 L 19.8,13.4 L 22.5,10.6 L 25.2,13.4 L 28.4,7.2 L 31,14.2 L 34.6,10.4 L 33.2,17.4 Z\" transform=\"translate(-1.4,-.6) translate(22.5,16) scale(.78) translate(-22.5,-16) translate(5.6,0)\"/></g><g fill=\"%F%\" stroke=\"%S%\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M 11.8,17.4 L 10.4,10.4 L 14,14.2 L 16.6,7.2 L 19.8,13.4 L 22.5,10.6 L 25.2,13.4 L 28.4,7.2 L 31,14.2 L 34.6,10.4 L 33.2,17.4 Z\"/><path d=\"M11.4,17 L33.6,17 L32.4,20.9 L12.6,20.9 Z\"/><path d=\"M13.8,20.6 L31.2,20.6 L33,28.2 L12,28.2 Z\"/><path d=\"M10.8,27.8 L34.2,27.8 L36.2,34.6 L8.8,34.6 Z\"/></g><g stroke=\"%B%\" stroke-width=\"2.5\" stroke-linecap=\"round\" fill=\"none\"><path d=\"M22.5,2 L22.5,10\"/><path d=\"M19.2,4.8 L25.8,4.8\"/></g><circle cx=\"22.5\" cy=\"13\" r=\"1.6\" fill=\"%A%\" stroke=\"%S%\" stroke-width=\"1\"/><path d=\"M18.2,22.4 C20.6,21.2 24.4,21.2 26.8,22.4 C27.6,24.8 26.6,27.6 24.5,28.6 C23.9,29 23.2,28.4 22.5,28.4 C21.8,28.4 21.1,29 20.5,28.6 C18.4,27.6 17.4,24.8 18.2,22.4 Z\" fill=\"%B%\" stroke=\"%S%\" stroke-width=\"1.3\" stroke-linejoin=\"round\"/><path d=\"M19.4,24 L21.4,25 L19.6,25.9 Z\" fill=\"%S%\" stroke=\"none\"/><path d=\"M25.6,24 L23.6,25 L25.4,25.9 Z\" fill=\"%S%\" stroke=\"none\"/><path d=\"M22.5,26.3 L22.5,27.4\" stroke=\"%S%\" stroke-width=\"1.1\" stroke-linecap=\"round\"/><path d=\"M27.8,21 L31.4,21 L32.6,27.4 L29.6,27.4 Z\" fill=\"%S%\" opacity=\".14\" stroke=\"none\"/>"}};
+const PIECE_PAL = {
+  w:  {F:'#FCFAFF', S:'#2A2340', D:'#3B3159', A:'#0EAAC6', B:'#E8A00F'},
+  b:  {F:'#241C36', S:'#AB9DDA', D:'#0E0B18', A:'#5EE7FF', B:'#DCE3FA'},
+  wm: {F:'#EDE8FA', S:'#3B3358', D:'#4A4068', A:'#12A9C2', B:'#CE910F'},
+  bm: {F:'#8B7FB5', S:'#E6DEFF', D:'#4A3F6E', A:'#93ECFF', B:'#F0E9D2'},
+};
+function pieceSVG(p, scheme){
+  const pal = PIECE_PAL[scheme || p.c] || PIECE_PAL[p.c];
+  let raw = (PIECES[p.c] && PIECES[p.c][p.t]) || '';
+  for(const k in pal) raw = raw.split('%' + k + '%').join(pal[k]);
+  return '<svg viewBox="0 0 45 45" aria-hidden="true">' + raw + '</svg>';
+}
+
+/* ─────────── 상수 ─────────── */
+const FILES = 'abcdefgh';
+const VAL = {p:100, n:320, b:330, r:500, q:900, k:20000};
+const NAME = {p:'폰', n:'나이트', b:'비숍', r:'룩', q:'퀸', k:'킹'};
+const ABIL = {
+  p:{nm:'앙파상 강제', short:'앙파상', icon:'♟️', max:2, cd:2,
+     desc:'옆 칸의 적 기물을 잡으며 대각선 앞으로 이동'},
+  n:{nm:'암살 잠복',  short:'암살',  icon:'🗡️', max:2, cd:3,
+     desc:'보드 밖으로 숨어 상대 공격을 피하고 다음 내 턴에 복귀'},
+  b:{nm:'원거리 공격', short:'광선', icon:'🏹', max:2, cd:3,
+     desc:'제자리에서 대각선 광선 발사 · 벽에 1회 반사'},
+  r:{nm:'성벽 생성',  short:'성벽',  icon:'🧱', max:2, cd:3,
+     desc:'주변 8칸에 2턴 버티는 성벽을 세웁니다'},
+  q:{nm:'길을 비켜라', short:'돌파', icon:'👑', max:2, cd:2,
+     desc:'이번 턴 퀸이 아군 기물을 뛰어넘어 이동'},
+  k:{nm:'허수아비 소환', short:'허수아비', icon:'🎭', max:1, cd:0,
+     desc:'내 폰 하나가 비밀리에 가짜 킹이 됩니다'},
+};
+const KN = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+const KG = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const RK = [[-1,0],[1,0],[0,-1],[0,1]];
+const BS = [[-1,-1],[-1,1],[1,-1],[1,1]];
+const QN = RK.concat(BS);
+
+/* ─────────── 유틸 ─────────── */
+const $ = s => document.querySelector(s);
+const inb = (r,c) => r>=0 && r<8 && c>=0 && c<8;
+const other = c => c==='w' ? 'b' : 'w';
+const sideName = c => c==='w' ? '백' : '흑';
+const sqName = s => FILES[s&7] + (8-(s>>3));
+const centerDist = s => Math.abs((s>>3)-3.5) + Math.abs((s&7)-3.5);
+
+function pieceHTML(p, tag){ return pieceSVG(p); }
+function miniHTML(p){ return pieceSVG(p, p.c === 'w' ? 'wm' : 'bm'); }
+
+/* ─────────── 상태 ─────────── */
+let S, hist = [], ui;
+function mkAbil(){
+  const o = {};
+  for(const t of ['p','n','b','r','q','k']) o[t] = {u:ABIL[t].max, ready:0};
+  return o;
+}
+function freshState(mode){
+  const b = new Array(64).fill(null);
+  const back = ['r','n','b','q','k','b','n','r'];
+  let id = 1;
+  for(let c=0;c<8;c++){ b[c] = {t:back[c], c:'b', id:id++}; b[8+c] = {t:'p', c:'b', id:id++}; }
+  for(let c=0;c<8;c++){ b[48+c] = {t:'p', c:'w', id:id++}; b[56+c] = {t:back[c], c:'w', id:id++}; }
+  return {
+    b, walls:new Array(64).fill(null), turn:'w', turns:{w:0,b:0},
+    castling:{wK:true, wQ:true, bK:true, bQ:true},
+    abil:{w:mkAbil(), b:mkAbil()},
+    hidden:{w:null, b:null}, scare:{w:null, b:null}, scareUsed:{w:false, b:false}, scareReveal:{w:null, b:null},
+    mode, over:null, lastMove:null, log:[], captured:{w:[], b:[]},
+  };
+}
+function resetUI(){
+  ui = {sel:null, marks:{}, danger:new Set(), mode:null, queue:null, queenArm:false, busy:false,
+        sound:ui ? ui.sound : (localStorage.getItem('sc_sound') !== '0'), dirPreview:null};
+}
+
+/* ─────────── 이동 생성 ─────────── */
+function genMovesAt(st, s){
+  const p = st.b[s];
+  if(!p) return [];
+  const out = [], c = p.c, r0 = s>>3, c0 = s&7;
+  const tryPush = (r, c2) => {
+    if(!inb(r,c2)) return false;
+    const t = r*8+c2, q = st.b[t];
+    if(q){ if(q.c !== c) out.push({from:s, to:t, cap:true}); return false; }
+    const w = st.walls[t];
+    if(w){ if(w.owner !== c) out.push({from:s, to:t, wall:true}); return false; }
+    out.push({from:s, to:t});
+    return true;
+  };
+  const slide = dirs => {
+    for(const [dr,dc] of dirs){
+      let r = r0+dr, c2 = c0+dc;
+      while(inb(r,c2)){ if(!tryPush(r,c2)) break; r += dr; c2 += dc; }
+    }
+  };
+  switch(p.t){
+    case 'p': {
+      const d = c==='w' ? -1 : 1, startR = c==='w' ? 6 : 1, promoR = c==='w' ? 0 : 7;
+      const r = r0 + d;
+      if(inb(r,c0) && !st.b[r*8+c0] && !st.walls[r*8+c0]){
+        out.push({from:s, to:r*8+c0, promo:(r===promoR)});
+        if(r0 === startR){
+          const r2 = r0 + 2*d;
+          if(!st.b[r2*8+c0] && !st.walls[r2*8+c0]) out.push({from:s, to:r2*8+c0});
+        }
+      }
+      for(const dc of [-1,1]){
+        const rr = r0+d, cc = c0+dc;
+        if(!inb(rr,cc)) continue;
+        const t = rr*8+cc, q = st.b[t], w = st.walls[t];
+        if(q && q.c !== c) out.push({from:s, to:t, cap:true, promo:(rr===promoR)});
+        else if(!q && w && w.owner !== c) out.push({from:s, to:t, wall:true});
+      }
+      break;
+    }
+    case 'n': for(const [dr,dc] of KN) tryPush(r0+dr, c0+dc); break;
+    case 'k': {
+      for(const [dr,dc] of KG) tryPush(r0+dr, c0+dc);
+      const home = c==='w' ? 60 : 4;
+      if(s === home && !isAttacked(st, s, other(c))){
+        const kSide = c==='w' ? 'wK' : 'bK', qSide = c==='w' ? 'wQ' : 'bQ';
+        if(st.castling[kSide] && !st.b[home+1] && !st.walls[home+1] && !st.b[home+2] && !st.walls[home+2]
+           && !isAttacked(st, home+1, other(c)) && !isAttacked(st, home+2, other(c)))
+          out.push({from:s, to:home+2, castle:'K'});
+        if(st.castling[qSide] && !st.b[home-1] && !st.walls[home-1] && !st.b[home-2] && !st.walls[home-2]
+           && !st.b[home-3] && !st.walls[home-3] && !isAttacked(st, home-1, other(c)) && !isAttacked(st, home-2, other(c)))
+          out.push({from:s, to:home-2, castle:'Q'});
+      }
+      break;
+    }
+    case 'b': slide(BS); break;
+    case 'r': slide(RK); break;
+    case 'q': slide(QN); break;
+  }
+  return out;
+}
+function genAll(st, c){
+  const out = [];
+  for(let i=0;i<64;i++){ const p = st.b[i]; if(p && p.c === c) out.push(...genMovesAt(st, i)); }
+  return out;
+}
+
+/* ─────────── 공격 판정 ─────────── */
+function isAttacked(st, sq, by){
+  const r = sq>>3, c = sq&7;
+  const pd = by === 'w' ? 1 : -1;
+  for(const dc of [-1,1]){
+    const rr = r+pd, cc = c+dc;
+    if(inb(rr,cc)){ const p = st.b[rr*8+cc]; if(p && p.c === by && p.t === 'p') return true; }
+  }
+  for(const [dr,dc] of KN){
+    const rr = r+dr, cc = c+dc;
+    if(inb(rr,cc)){ const p = st.b[rr*8+cc]; if(p && p.c === by && p.t === 'n') return true; }
+  }
+  for(const [dr,dc] of KG){
+    const rr = r+dr, cc = c+dc;
+    if(inb(rr,cc)){ const p = st.b[rr*8+cc]; if(p && p.c === by && p.t === 'k') return true; }
+  }
+  for(const [dr,dc] of QN){
+    let rr = r+dr, cc = c+dc;
+    while(inb(rr,cc)){
+      const t = rr*8+cc;
+      if(st.walls[t]) break;
+      const p = st.b[t];
+      if(p){
+        if(p.c === by){
+          const straight = (dr === 0 || dc === 0);
+          if(p.t === 'q' || (p.t === 'r' && straight) || (p.t === 'b' && !straight)) return true;
+        }
+        break;
+      }
+      rr += dr; cc += dc;
+    }
+  }
+  return false;
+}
+function findKing(st, c){
+  for(let i=0;i<64;i++){ const p = st.b[i]; if(p && p.c === c && p.t === 'k') return i; }
+  return -1;
+}
+function inCheck(st, c){
+  const k = findKing(st, c);
+  return k >= 0 ? isAttacked(st, k, other(c)) : false;
+}
+
+/* ─────────── 공격자 식별 (어떤 적 기물이 노리는가) ─────────── */
+const JOSA = {p:'이', n:'가', b:'이', r:'이', q:'이', k:'이'};
+function pieceTag(sq, p){ return `${sideName(p.c)} ${NAME[p.t]}(${sqName(sq)})`; }
+function atkLabel(a){ return `${NAME[a.t]}(${sqName(a.sq)})`; }
+function atkList(arr){ return arr.map(atkLabel).join('·'); }
+/* sq 를 공격할 수 있는 by 진영 기물을 종류별로 모은다.
+   kind: move(일반 이동·포획) · beam(비숍 광선) · jump(퀸 길을 비켜라) */
+function attackersOf(st, sq, by){
+  const out = [];
+  const seen = new Set();
+  if(!inb(sq>>3, sq&7)) return out;
+  const add = (i, kind) => {
+    const key = i + ':' + kind;
+    if(seen.has(key)) return;
+    seen.add(key);
+    out.push({sq:i, t:st.b[i].t, kind});
+  };
+  for(let i=0;i<64;i++){
+    const p = st.b[i];
+    if(!p || p.c !== by) continue;
+    if(genMovesAt(st, i).some(m => m.to === sq && m.cap)) add(i, 'move');
+  }
+  const ab = st.abil[by] || {};
+  const beamOK = ab.b && ab.b.u > 0 && st.turns[by] >= ab.b.ready;
+  const jumpOK = ab.q && ab.q.u > 0 && st.turns[by] >= ab.q.ready;
+  for(let i=0;i<64;i++){
+    const p = st.b[i];
+    if(!p || p.c !== by) continue;
+    if(beamOK && p.t === 'b'){
+      for(let d=0; d<4; d++){
+        const r = beamPath(i, d, st);
+        if(r.hit && r.hit.type === 'piece' && r.hit.sq === sq){ add(i, 'beam'); break; }
+      }
+    }
+    if(jumpOK && p.t === 'q' && jumpMoves(i, st).some(m => m.to === sq)) add(i, 'jump');
+  }
+  return out;
+}
+/* 특정 진영 킹을 노리는 모든 공격자 */
+function kingThreats(st, c){
+  st = st || S;
+  const k = findKing(st, c);
+  const atk = k >= 0 ? attackersOf(st, k, other(c)) : [];
+  return {kingSq:k, atk,
+    move:atk.filter(a => a.kind === 'move'),
+    beam:atk.filter(a => a.kind === 'beam'),
+    jump:atk.filter(a => a.kind === 'jump')};
+}
+/* 내 편(플레이어) = AI 대전에서는 백, 2인 대전에서는 현재 차례 */
+function mySide(){ return S.mode === 'ai' ? 'w' : S.turn; }
+
+/* ─────────── 상태 복제 / 시뮬레이션 ─────────── */
+function cloneState(st){
+  return {
+    b:st.b.slice(), walls:st.walls.map(w => w ? {owner:w.owner, ttl:w.ttl} : null),
+    turn:st.turn, turns:{w:st.turns.w, b:st.turns.b},
+    castling:{...st.castling},
+    abil:{w:JSON.parse(JSON.stringify(st.abil.w)), b:JSON.parse(JSON.stringify(st.abil.b))},
+    hidden:{w:st.hidden.w ? {...st.hidden.w} : null, b:st.hidden.b ? {...st.hidden.b} : null},
+    scare:{w:st.scare.w ? {...st.scare.w} : null, b:st.scare.b ? {...st.scare.b} : null},
+    scareUsed:{...st.scareUsed}, scareReveal:{...st.scareReveal},
+    mode:st.mode, over:st.over, lastMove:st.lastMove, log:st.log.slice(),
+    captured:{w:st.captured.w.slice(), b:st.captured.b.slice()},
+  };
+}
+function applyFast(st, mv){
+  const p = st.b[mv.from];
+  st.b[mv.from] = null;
+  if(mv.wall) st.walls[mv.to] = null;
+  if(mv.castle){
+    const home = p.c === 'w' ? 60 : 4;
+    if(mv.castle === 'K'){ st.b[home+1] = st.b[home+3]; st.b[home+3] = null; }
+    else { st.b[home-1] = st.b[home]; st.b[home] = null; }
+  }
+  st.b[mv.to] = (p.t === 'p' && mv.promo) ? {t:'q', c:p.c, id:p.id} : p;
+  if(p.t === 'k'){ if(p.c === 'w'){ st.castling.wK = st.castling.wQ = false; } else { st.castling.bK = st.castling.bQ = false; } }
+  st.turn = other(st.turn);
+  return st;
+}
+
+/* ─────────── 실제 수 실행 ─────────── */
+function tryScarecrow(c, atkLabel){
+  const sc = S.scare[c];
+  if(!sc) return false;
+  const sq = S.b.findIndex(p => p && p.id === sc.id);
+  if(sq < 0){ S.scareReveal[c] = 'dead'; return false; }
+  S.b[sq] = null;
+  S.scare[c] = null;
+  S.scareReveal[c] = 'saved';
+  logMsg(`🎭 ${atkLabel || '적의 공격'} → 허수아비 폰(${sqName(sq)})이 대신 쓰러짐!`);
+  toast('🎭 허수아비가 대신 쓰러졌습니다!');
+  SFX.ability();
+  flash(sq);
+  return true;
+}
+function execMove(mv){
+  const p = S.b[mv.from];
+  const tgt = S.b[mv.to];
+  if(tgt && tgt.t === 'k' && !mv.wall){
+    if(tryScarecrow(tgt.c, `${pieceTag(mv.from, p)}의 공격`)){
+      S.lastMove = {from:mv.from, to:mv.from};
+      return {intercepted:true};
+    }
+    S.b[mv.from] = null; S.b[mv.to] = p;
+    S.over = {winner:p.c, reason:'king'};
+    S.lastMove = {from:mv.from, to:mv.to};
+    logMsg(`♔ ${pieceTag(mv.from, p)} → ${sideName(tgt.c)} 킹(${sqName(mv.to)}) 포획!`);
+    flash(mv.to);
+    return {over:true};
+  }
+  if(mv.wall){ S.walls[mv.to] = null; flash(mv.to); }
+  else if(tgt){ S.captured[p.c].push(tgt); flash(mv.to); }
+  if(mv.castle){
+    const home = p.c === 'w' ? 60 : 4;
+    if(mv.castle === 'K'){ S.b[home+1] = S.b[home+3]; S.b[home+3] = null; }
+    else { S.b[home-1] = S.b[home]; S.b[home] = null; }
+  }
+  S.b[mv.to] = (p.t === 'p' && mv.promo) ? {t:'q', c:p.c, id:p.id} : p;
+  S.b[mv.from] = null;
+  if(p.t === 'k'){ if(p.c === 'w'){ S.castling.wK = S.castling.wQ = false; } else { S.castling.bK = S.castling.bQ = false; } }
+  if(p.t === 'r'){
+    if(mv.from === 56) S.castling.wQ = false;
+    if(mv.from === 63) S.castling.wK = false;
+    if(mv.from === 0)  S.castling.bQ = false;
+    if(mv.from === 7)  S.castling.bK = false;
+  }
+  S.lastMove = {from:mv.from, to:mv.to, castle:mv.castle, promo:mv.promo};
+  let t;
+  if(mv.castle){
+    t = `${sideName(p.c)} 캐슬링 · 킹 ${sqName(mv.from)}→${sqName(mv.to)}`;
+  } else if(mv.wall){
+    t = `${pieceTag(mv.from, p)} → 성벽(${sqName(mv.to)}) 파괴`;
+  } else if(tgt){
+    t = `${pieceTag(mv.from, p)} → ${sideName(tgt.c)} ${NAME[tgt.t]}(${sqName(mv.to)}) 포획`;
+  } else {
+    t = `${pieceTag(mv.from, p)} → ${sqName(mv.to)}`;
+  }
+  if(mv.jump) t += ' · 돌파';
+  if(mv.promo) t += ' · 퀸 승진';
+  logMsg(t);
+  return {};
+}
+
+/* ─────────── 초능력 실행 ─────────── */
+function spendAbility(c, t){
+  const a = S.abil[c][t];
+  a.u = Math.max(0, a.u - 1);
+  a.ready = S.turns[c] + ABIL[t].cd;
+}
+function canUse(c, t){
+  const a = S.abil[c][t];
+  return a.u > 0 && S.turns[c] >= a.ready;
+}
+function pawnHooks(from, st){
+  st = st || S;
+  const p = st.b[from];
+  if(!p || p.t !== 'p') return [];
+  const d = p.c === 'w' ? -1 : 1, r = from>>3, c = from&7, res = [];
+  for(const dc of [-1,1]){
+    const cc = c + dc;
+    if(cc < 0 || cc > 7) continue;
+    const vsq = r*8 + cc, v = st.b[vsq];
+    if(!v || v.c === p.c || v.t === 'k') continue;
+    const rr = r + d;
+    if(!inb(rr,cc)) continue;
+    const dest = rr*8 + cc;
+    if(st.b[dest] || st.walls[dest]) continue;
+    res.push({victim:vsq, dest, dc});
+  }
+  return res;
+}
+function beamPath(from, dIdx, st){
+  st = st || S;
+  let [dr,dc] = BS[dIdx];
+  let r = from>>3, c = from&7;
+  const path = [];
+  let reflected = false;
+  for(let step=0; step<32; step++){
+    let nr = r+dr, nc = c+dc;
+    if(!inb(nr,nc)){
+      if(reflected) return {path, hit:null};
+      if(nr < 0 || nr > 7) dr = -dr;
+      if(nc < 0 || nc > 7) dc = -dc;
+      reflected = true;
+      nr = r+dr; nc = c+dc;
+      if(!inb(nr,nc)) return {path, hit:null};
+    }
+    r = nr; c = nc;
+    const t = r*8+c;
+    if(t === from) continue;            // 시전자 칸은 통과해 반대편까지 이어짐
+    path.push(t);
+    if(st.walls[t]) return {path, hit:{type:'wall', sq:t}};
+    const p = st.b[t];
+    if(p) return {path, hit:{type:'piece', sq:t, piece:p}};
+  }
+  return {path, hit:null};
+}
+function doHook(from, opt){
+  snapshot();
+  const p = S.b[from], v = S.b[opt.victim];
+  S.b[opt.victim] = null;
+  S.captured[p.c].push(v);
+  S.b[from] = null;
+  const promo = (opt.dest>>3) === 0 || (opt.dest>>3) === 7;
+  S.b[opt.dest] = promo ? {t:'q', c:p.c, id:p.id} : p;
+  spendAbility(p.c, 'p');
+  S.lastMove = {from, to:opt.dest, hook:opt.victim};
+  logMsg(`♟️ ${sideName(p.c)} 폰(${sqName(from)}) → ${sqName(opt.dest)} · ${sideName(v.c)} ${NAME[v.t]}(${sqName(opt.victim)}) 앙파상 포획`);
+  flash(opt.victim); flash(opt.dest);
+  SFX.cap(); SFX.ability();
+  toast('♟️ 앙파상 강제!');
+  endTurn();
+}
+function doHide(from){
+  snapshot();
+  const p = S.b[from];
+  S.b[from] = null;
+  S.hidden[p.c] = {id:p.id, from};
+  spendAbility(p.c, 'n');
+  S.lastMove = {from, to:from, hide:true};
+  logMsg(`🗡️ ${sideName(p.c)} 나이트(${sqName(from)}) 잠복 · 보드 밖으로`);
+  SFX.hide();
+  toast('🗡️ 나이트가 어둠 속으로 사라졌습니다');
+  endTurn();
+}
+function doBeam(from, dIdx){
+  snapshot();
+  const p = S.b[from];
+  const res = beamPath(from, dIdx);
+  spendAbility(p.c, 'b');
+  let msg = `🏹 ${sideName(p.c)} 비숍(${sqName(from)}) 광선`;
+  if(res.hit && res.hit.type === 'piece'){
+    const v = res.hit.piece;
+    if(v.c !== p.c){
+      if(v.t === 'k'){
+        if(tryScarecrow(v.c, `${pieceTag(from, p)} 광선의 공격`)){ msg += ` → ${sideName(v.c)} 킹(${sqName(res.hit.sq)}) · 🎭 허수아비가 대신 쓰러짐`; }
+        else { S.b[res.hit.sq] = null; S.over = {winner:p.c, reason:'king'}; msg += ` → ${sideName(v.c)} 킹(${sqName(res.hit.sq)}) 명중!`; }
+      } else {
+        S.b[res.hit.sq] = null;
+        S.captured[p.c].push(v);
+        msg += ` → ${sideName(v.c)} ${NAME[v.t]}(${sqName(res.hit.sq)}) 제거`;
+      }
+      flash(res.hit.sq);
+    } else { msg += ` · 아군 ${NAME[v.t]}(${sqName(res.hit.sq)})에 막힘`; }
+  } else if(res.hit && res.hit.type === 'wall'){ msg += ` · 성벽(${sqName(res.hit.sq)})에 막힘`; }
+  else { msg += ' · 허공'; }
+  S.lastMove = {from, to:from, beam:dIdx};
+  logMsg(msg);
+  drawBeam(from, res.path);
+  SFX.beam();
+  endTurn(true);
+}
+function doWall(from, sq){
+  snapshot();
+  const p = S.b[from];
+  S.walls[sq] = {owner:p.c, ttl:2};
+  spendAbility(p.c, 'r');
+  S.lastMove = {from, to:sq, wallNew:true};
+  logMsg(`🧱 ${sideName(p.c)} 룩(${sqName(from)}) 성벽 → ${sqName(sq)} 생성`);
+  SFX.wall();
+  toast('🧱 성벽이 세워졌습니다 (2턴)');
+  endTurn();
+}
+function doScarecrow(c){
+  const pawns = [];
+  for(let i=0;i<64;i++){ const p = S.b[i]; if(p && p.c === c && p.t === 'p') pawns.push(p.id); }
+  if(!pawns.length){ toast('허수아비로 삼을 폰이 없습니다'); return false; }
+  snapshot();
+  const pick = pawns[Math.floor(Math.random()*pawns.length)];
+  S.scare[c] = {id:pick};
+  S.scareUsed[c] = true;
+  S.abil[c].k.u = 0;
+  logMsg(`🎭 ${sideName(c)} 허수아비 소환`);
+  toast('🎭 폰 하나가 비밀리에 허수아비가 되었습니다');
+  SFX.ability();
+  render();
+  renderDock();
+  return true;
+}
+
+/* ─────────── 위협 판정 (광선·돌파) ─────────── */
+function beamThreat(st, c){
+  const k = findKing(st, c);
+  if(k < 0) return false;
+  const en = other(c);
+  const ab = st.abil[en].b;
+  if(!ab || ab.u <= 0 || st.turns[en] < ab.ready) return false;
+  for(let i=0;i<64;i++){
+    const p = st.b[i];
+    if(!p || p.c !== en || p.t !== 'b') continue;
+    for(let d=0; d<4; d++){
+      const r = beamPath(i, d, st);
+      if(r.hit && r.hit.type === 'piece' && r.hit.sq === k) return true;
+    }
+  }
+  return false;
+}
+function jumpThreat(st, c){
+  const k = findKing(st, c);
+  if(k < 0) return false;
+  const en = other(c);
+  const ab = st.abil[en].q;
+  if(!ab || ab.u <= 0 || st.turns[en] < ab.ready) return false;
+  for(let i=0;i<64;i++){
+    const p = st.b[i];
+    if(!p || p.c !== en || p.t !== 'q') continue;
+    if(jumpMoves(i, st).some(m => m.to === k)) return true;
+  }
+  return false;
+}
+
+/* ─────────── 합법 수 · 종국 판정 ─────────── */
+/* 체크가 아닐 때는 킹이 스스로 공격받는 칸으로 들어가는 수(자살 수)를 둘 수 없다.
+   체크일 때는 기존 '상대 킹 직접 포획' 룰을 그대로 둔니다. */
+function kingSafeAfter(st, c, mv){
+  const st2 = cloneState(st);
+  applyFast(st2, mv);
+  const k = findKing(st2, c);
+  return k >= 0 && !isAttacked(st2, k, other(c));
+}
+function legalMoves(st, c){
+  const moves = genAll(st, c);
+  if(inCheck(st, c)) return moves;
+  return moves.filter(mv => {
+    const p = st.b[mv.from];
+    return !p || p.t !== 'k' || kingSafeAfter(st, c, mv);
+  });
+}
+/* 턴을 쓰는 초능력도 하나의 '수'로 센다 (킹을 위험에 빠뜨리는 것 제외) */
+function abilityMoves(st, c){
+  const out = [];
+  const ab = st.abil[c] || {};
+  const ready = t => !!(ab[t] && ab[t].u > 0 && st.turns[c] >= ab[t].ready);
+  const safe = st2 => { const k = findKing(st2, c); return k >= 0 && !isAttacked(st2, k, other(c)); };
+  const mine = t => { const r = []; for(let i=0;i<64;i++){ const p = st.b[i]; if(p && p.c === c && p.t === t) r.push(i); } return r; };
+  if(ready('p')){
+    for(const i of mine('p')){
+      let found = false;
+      for(const o of pawnHooks(i, st)){
+        const st2 = cloneState(st);
+        st2.b[o.victim] = null;
+        st2.b[o.dest] = st2.b[i];
+        st2.b[i] = null;
+        if(safe(st2)){ out.push({k:'hook', from:i, to:o.dest}); found = true; break; }
+      }
+      if(found) break;
+    }
+  }
+  if(ready('r')){
+    for(const i of mine('r')){
+      const t = adjacentSquares(i).find(t => !st.b[t] && !st.walls[t]);
+      if(t !== undefined){ out.push({k:'wall', from:i, to:t}); break; }
+    }
+  }
+  if(ready('b')){
+    for(const i of mine('b')){
+      let found = false;
+      for(let d=0; d<4; d++){
+        const r = beamPath(i, d, st);
+        if(r.hit && r.hit.type === 'piece' && r.hit.piece.c !== c){
+          const st2 = cloneState(st);
+          st2.b[r.hit.sq] = null;
+          if(safe(st2)){ out.push({k:'beam', from:i, d}); found = true; break; }
+        }
+      }
+      if(found) break;
+    }
+  }
+  if(ready('q')){
+    for(const i of mine('q')){
+      let found = false;
+      for(const mv of jumpMoves(i, st)){
+        const st2 = cloneState(st);
+        applyFast(st2, mv);
+        if(safe(st2)){ out.push({k:'jump', from:i, to:mv.to}); found = true; break; }
+      }
+      if(found) break;
+    }
+  }
+  if(ready('n')){
+    for(const i of mine('n')){
+      const st2 = cloneState(st);
+      st2.b[i] = null;
+      if(safe(st2)){ out.push({k:'hide', from:i}); break; }
+    }
+  }
+  return out;
+}
+/* 일반 수든 초능력이든, 이번 턴에 할 수 있는 행동이 하나라도 있는가 */
+function hasLegalAction(st, c){
+  return legalMoves(st, c).length > 0 || abilityMoves(st, c).length > 0;
+}
+/* 종국 판정: 체크면 기존 룰대로 '탈출 수 0 → 체크메이트',
+   비체크면 킹 자살 수·초능력까지 포함해 행동이 0 → 스테일메이트 무승부 */
+function judgeNoAction(st, c){
+  if(inCheck(st, c)) return genAll(st, c).length ? null : {winner: other(c), reason:'mate'};
+  return hasLegalAction(st, c) ? null : {winner: null, reason:'stale'};
+}
+/* abilityMoves 가 고른 초능력 행동을 실제로 실행 (턴을 넘기며 endTurn 이 판정까지 처리) */
+function execAbilityMove(mv){
+  if(!mv) return false;
+  switch(mv.k){
+    case 'hook': {
+      const o = pawnHooks(mv.from).find(o => o.dest === mv.to);
+      if(!o) return false;
+      doHook(mv.from, o); return true;
+    }
+    case 'wall': doWall(mv.from, mv.to); return true;
+    case 'beam': doBeam(mv.from, mv.d); return true;
+    case 'hide': doHide(mv.from); return true;
+    case 'jump': {
+      const jm = jumpMoves(mv.from).find(m => m.to === mv.to);
+      if(!jm) return false;
+      snapshot();
+      const res = execMove(jm);
+      if(res.over){ render(); renderDock(); renderBanner(); showResult(); return true; }
+      spendAbility(S.b[jm.to].c, 'q');
+      SFX.move();
+      endTurn();
+      return true;
+    }
+  }
+  return false;
+}
+
+/* ─────────── 턴 처리 ─────────── */
+function snapshot(){
+  hist.push(cloneState(S));
+  if(hist.length > 120) hist.shift();
+}
+function endTurn(silent){
+  ui.sel = null; ui.marks = {}; ui.danger = new Set(); ui.mode = null; ui.queue = null; ui.queenArm = false;
+  const prev = S.turn;
+  S.turn = other(prev);
+  S.turns[S.turn]++;
+  for(let i=0;i<64;i++){
+    const w = S.walls[i];
+    if(w && w.owner === S.turn){ w.ttl--; if(w.ttl <= 0) S.walls[i] = null; }
+  }
+  if(!S.over) resolveReturn(S.turn);
+  /* 둘 수 있는 행동이 하나도 없으면 체크메이트/스테일메이트로 정리 (턴 교착 방지) */
+  if(!S.over){
+    const j = judgeNoAction(S, S.turn);
+    if(j) S.over = j;
+  }
+  render();
+  if(S.over){ ui.busy = false; renderDock(); showResult(); return; }
+  if(!S.over && inCheck(S, S.turn)){
+    const kt = kingThreats(S, S.turn);
+    SFX.check();
+    logMsg(`⚠️ 체크! ${sideName(S.turn)} 킹 ← ${sideName(other(S.turn))} ${atkList(kt.move)}`);
+    toast(`⚠️ ${sideName(S.turn)} 킹이 공격받고 있습니다`);
+  }
+  ui.busy = (S.mode === 'ai' && S.turn === 'b');
+  renderDock(); renderBanner();
+  if(ui.busy) setTimeout(aiPlay, 430);
+}
+function knightSquares(from){
+  const r = from>>3, c = from&7, out = [];
+  for(const [dr,dc] of KN){ if(inb(r+dr,c+dc)) out.push((r+dr)*8+c+dc); }
+  return out;
+}
+function adjacentSquares(from){
+  const r = from>>3, c = from&7, out = [];
+  for(const [dr,dc] of KG){ if(inb(r+dr,c+dc)) out.push((r+dr)*8+c+dc); }
+  return out;
+}
+function resolveReturn(c){
+  const h = S.hidden[c];
+  if(!h) return;
+  const from = h.from;
+  const cands = knightSquares(from).filter(t => !S.walls[t] && (!S.b[t] || S.b[t].c !== c));
+  let pick = null;
+  const caps = cands.filter(t => S.b[t] && S.b[t].c !== c).sort((a,b) => VAL[S.b[b].t] - VAL[S.b[a].t]);
+  if(caps.length) pick = caps[0];
+  else {
+    const empt = cands.filter(t => !S.b[t]).sort((a,b) => centerDist(a) - centerDist(b));
+    if(empt.length) pick = empt[0];
+  }
+  if(pick === null){
+    if(!S.b[from] && !S.walls[from]) pick = from;
+    else {
+      const alt = adjacentSquares(from).concat(knightSquares(from)).filter(t => !S.b[t] && !S.walls[t]);
+      pick = alt.length ? alt[0] : -1;
+      if(pick < 0){ for(let i=0;i<64;i++){ if(!S.b[i] && !S.walls[i]){ pick = i; break; } } }
+    }
+  }
+  S.hidden[c] = null;
+  if(pick < 0) return;
+  const tgt = S.b[pick];
+  if(tgt && tgt.t === 'k'){
+    if(tryScarecrow(tgt.c, `${sideName(c)} 나이트(${sqName(from)})의 낙하`)){
+      const alt = knightSquares(from).find(t => !S.b[t] && !S.walls[t]);
+      const at = (alt === undefined) ? from : alt;
+      S.b[at] = {t:'n', c, id:h.id};
+      S.lastMove = {from:at, to:at, hide:true};
+      logMsg(`🗡️ ${sideName(c)} 나이트(${sqName(at)}) 복귀 → ${sideName(tgt.c)} 킹(${sqName(pick)}) · 🎭 허수아비가 대신 쓰러짐`);
+      return;
+    }
+    S.b[pick] = {t:'n', c, id:h.id};
+    S.over = {winner:c, reason:'king'};
+    logMsg(`♔ ${sideName(c)} 나이트(${sqName(pick)}) → ${sideName(tgt.c)} 킹(${sqName(pick)}) 포획!`);
+    return;
+  }
+  if(tgt) S.captured[c].push(tgt);
+  S.b[pick] = {t:'n', c, id:h.id};
+  S.lastMove = {from:pick, to:pick, hide:true};
+  if(tgt) logMsg(`🗡️ ${sideName(c)} 나이트 → ${sideName(tgt.c)} ${NAME[tgt.t]}(${sqName(pick)}) 포획 · 복귀`);
+  else logMsg(`🗡️ ${sideName(c)} 나이트(${sqName(pick)}) 복귀${pick === from ? ' · 제자리' : ''}`);
+  flash(pick);
+}
+
+/* ─────────── 플레이어 입력 ─────────── */
+function selectPiece(sq){
+  ui.sel = sq; ui.mode = null; ui.queue = null;
+  buildTargets();
+  render(); renderDock();
+}
+function buildTargets(){
+  ui.marks = {}; ui.danger = new Set(); ui.selAtk = [];
+  if(ui.sel === null) return;
+  const p = S.b[ui.sel];
+  if(!p) return;
+  /* 선택한 내 기물을 잡을 수 있는 적 기물 */
+  ui.selAtk = attackersOf(S, ui.sel, other(p.c));
+  const moves = genMovesAt(S, ui.sel);
+  const myK = findKing(S, p.c);
+  const chk = inCheck(S, p.c);
+  const legal = [];
+  for(const mv of moves){
+    const st = cloneState(S);
+    applyFast(st, mv);
+    const hang = myK >= 0 && isAttacked(st, findKing(st, p.c), other(p.c));
+    mv._hang = hang;
+    /* 체크가 아닐 때 킹이 공격받는 칸으로 스스로 들어가는 자살 수는 둘 수 없다 (☠ 표시만) */
+    if(hang && p.t === 'k' && !chk){ ui.danger.add(mv.to); continue; }
+    ui.marks[mv.to] = mv.cap || mv.wall ? 'cap' : 'mv';
+    if(hang) ui.danger.add(mv.to);
+    legal.push(mv);
+  }
+  if(ui.queenArm && p.t === 'q'){
+    for(const mv of jumpMoves(ui.sel)){ ui.marks[mv.to] = S.b[mv.to] ? 'cap' : 'mv'; }
+  }
+  ui.moveList = legal;
+}
+function jumpMoves(from, st){
+  st = st || S;
+  const p = st.b[from]; if(!p) return [];
+  const c = p.c, r0 = from>>3, c0 = from&7, out = [];
+  for(const [dr,dc] of QN){
+    let r = r0+dr, cc = c0+dc, jumped = 0;
+    while(inb(r,cc)){
+      const t = r*8+cc;
+      if(st.walls[t]) break;
+      const q = st.b[t];
+      if(q){
+        if(q.c === c){ jumped++; r += dr; cc += dc; continue; }
+        // enemy
+        if(jumped > 0) out.push({from, to:t, cap:true, jump:true});
+        break;
+      }
+      if(jumped > 0) out.push({from, to:t, jump:true});
+      r += dr; cc += dc;
+    }
+  }
+  return out;
+}
+function onCellTap(sq){
+  if(ui.busy || S.over) return;
+  if(ui.mode === 'wall'){
+    if(ui.queue && ui.queue.targets.includes(sq)){ doWall(ui.queue.from, sq); return; }
+    ui.mode = null; ui.queue = null; render(); renderDock(); return;
+  }
+  if(ui.mode === 'hook'){
+    if(ui.queue && ui.queue.map[sq]){ doHook(ui.queue.from, ui.queue.map[sq]); return; }
+    ui.mode = null; ui.queue = null; render(); renderDock(); return;
+  }
+  if(ui.mode === 'bishop') return;
+  const p = S.b[sq];
+  if(ui.sel !== null && ui.marks[sq]){
+    const mv = (ui.moveList || []).find(m => m.to === sq) ||
+               (ui.queenArm ? jumpMoves(ui.sel).find(m => m.to === sq) : null);
+    if(mv){ playMove(mv); return; }
+  }
+  if(ui.sel !== null && ui.danger.has(sq) && S.b[ui.sel] && S.b[ui.sel].t === 'k'){
+    toast('☠ 공격받는 칸으로는 킹이 들어갈 수 없습니다');
+    return;
+  }
+  if(p && p.c === S.turn && !S.over){ selectPiece(sq); return; }
+  if(ui.sel !== null){ ui.sel = null; ui.marks = {}; ui.danger = new Set(); render(); renderDock(); }
+}
+function playMove(mv){
+  const wasJump = mv.jump;
+  snapshot();
+  const res = execMove(mv);
+  if(res.over){ render(); renderDock(); renderBanner(); showResult(); return; }
+  if(res.intercepted){ SFX.cap(); endTurn(); return; }
+  if(wasJump) spendAbility(S.b[mv.to].c, 'q');
+  SFX.move();
+  endTurn();
+}
+
+/* ─────────── AI ─────────── */
+function evalPos(st){
+  let sc = 0, wk = -1, bk = -1;
+  for(let i=0;i<64;i++){
+    const p = st.b[i];
+    if(!p) continue;
+    if(p.t === 'k'){ if(p.c === 'w') wk = i; else bk = i; }
+    let v = VAL[p.t];
+    const r = i>>3, c = i&7;
+    if(p.t === 'p') v += (p.c === 'w' ? (6-r) : (r-1)) * 7;
+    v += Math.round((7 - Math.abs(r-3.5) - Math.abs(c-3.5)) * 2.2);
+    sc += p.c === 'w' ? v : -v;
+  }
+  if(wk < 0) return -99999;
+  if(bk < 0) return 99999;
+  if(isAttacked(st, wk, 'b')) sc -= 12;
+  if(isAttacked(st, bk, 'w')) sc += 12;
+  return sc;
+}
+function orderMoves(st, moves){
+  for(const m of moves){
+    const t = st.b[m.to];
+    m._o = (t ? VAL[t.t] : (m.wall ? 30 : 0)) + (m.promo ? 300 : 0);
+  }
+  moves.sort((a,b) => b._o - a._o);
+}
+function negamax(st, depth, alpha, beta){
+  if(depth <= 0) return (st.turn === 'w' ? 1 : -1) * evalPos(st);
+  const moves = genAll(st, st.turn);
+  if(!moves.length) return (st.turn === 'w' ? 1 : -1) * evalPos(st);
+  orderMoves(st, moves);
+  let best = -1e9;
+  for(const mv of moves){
+    const st2 = cloneState(st);
+    applyFast(st2, mv);
+    const sc = -negamax(st2, depth-1, -beta, -alpha);
+    if(sc > best) best = sc;
+    if(best > alpha) alpha = best;
+    if(alpha >= beta) break;
+  }
+  return best;
+}
+function bestMove(c){
+  const st = cloneState(S);
+  const moves = legalMoves(st, c);
+  if(!moves.length) return null;
+  orderMoves(st, moves);
+  const scored = [];
+  let alpha = -1e9;
+  for(const mv of moves){
+    const st2 = cloneState(st);
+    applyFast(st2, mv);
+    const sc = -negamax(st2, 2, -1e9, -alpha);
+    scored.push({mv, sc});
+    if(sc > alpha) alpha = sc;
+  }
+  scored.sort((a,b) => b.sc - a.sc);
+  const safe = scored.filter(x => {
+    const st2 = cloneState(st);
+    applyFast(st2, x.mv);
+    return !beamThreat(st2, c) && !jumpThreat(st2, c) && findKing(st2, c) >= 0;
+  });
+  const list = safe.length ? safe : scored;
+  const top = list[0].sc;
+  const pool = list.filter(x => x.sc >= top - 18).slice(0, 3);
+  return pool[Math.floor(Math.random() * pool.length)].mv;
+}
+function aiEndGame(){ ui.busy = false; render(); renderDock(); renderBanner(); showResult(); }
+function aiNoMove(){
+  /* 일반 수가 0개 → 턴을 쓰는 초능력이라도 있으면 그것으로 턴을 넘긴다 (턴 교착 방지) */
+  if(!inCheck(S, 'b')){
+    const acts = abilityMoves(S, 'b');
+    if(acts.length && execAbilityMove(acts[0])) return;
+  }
+  /* 초능력까지 없으면 체크메이트 패배 또는 스테일메이트 무승부 */
+  S.over = inCheck(S, 'b') ? {winner:'w', reason:'mate'} : {winner:null, reason:'stale'};
+  aiEndGame();
+}
+function aiRecover(){
+  ui.busy = false;
+  if(!S) return;
+  if(S.over){ render(); renderDock(); renderBanner(); return; }
+  if(S.turn !== 'b'){ render(); renderDock(); renderBanner(); return; }
+  try{
+    const mv = bestMove('b');
+    if(mv){
+      const res = execMove(mv);
+      if(res.over){ aiEndGame(); return; }
+      if(res.intercepted){ SFX.cap(); endTurn(); return; }
+      SFX.move(); endTurn(); return;
+    }
+    aiNoMove(); return;
+  }catch(e){ console.error('[aiPlay] 복구 착수 실패:', e); }
+  /* 최후 폴백: 예외가 나도 AI 턴에 갇히지 않도록 턴을 넘긴다 */
+  endTurn(true);
+}
+function aiPlay(){
+  if(!S || S.over || S.turn !== 'b'){ ui.busy = false; return; }
+  try{
+    renderBanner();
+    /* 복귀 대기 중인 잠복 나이트 정리 */
+    if(S.hidden.b) resolveReturn('b');
+    if(S.over){ aiEndGame(); return; }
+    /* 턴을 쓰지 않는 자유 행동(허수아비)은 처리한 뒤 반드시 실제 착수까지 진행 */
+    for(let guard=0; guard<3; guard++){
+      if(S.over || S.turn !== 'b') return;
+      const act = aiAbility();
+      if(!act) break;
+      const sc0 = S.scare.b ? S.scare.b.id : null;
+      const t0 = S.turns.b;
+      const ok = act();
+      if(S.over){ aiEndGame(); return; }
+      if(S.turn !== 'b') return;                     /* 턴 소모 행동이 이미 턴을 넘김 */
+      const did = (S.scare.b && S.scare.b.id !== sc0) || S.turns.b !== t0;
+      if(!did || ok === false) break;                /* 아무 변화 없음 → 착수로 */
+    }
+    const mv = bestMove('b');
+    if(!mv){ aiNoMove(); return; }
+    const res = execMove(mv);
+    if(res.over){ aiEndGame(); return; }
+    if(res.intercepted){ SFX.cap(); endTurn(); return; }
+    SFX.move();
+    endTurn();
+  }catch(err){
+    console.error('[aiPlay] AI 처리 중 오류:', err);
+    try{ aiRecover(); }catch(e){ console.error('[aiPlay] 복구 실패:', e); ui.busy = false; }
+  }
+}
+function aiAbility(color){
+  const c = color || S.turn, A = S.abil[c];
+  const rnd = Math.random();
+  // 1) 즉시 승리 각
+  if(canUse(c,'b')){
+    let best = null;
+    for(let i=0;i<64;i++){
+      const p = S.b[i];
+      if(!p || p.c !== c || p.t !== 'b') continue;
+      for(let d=0; d<4; d++){
+        const r = beamPath(i, d);
+        if(r.hit && r.hit.type === 'piece' && r.hit.piece.c !== c){
+          const v = r.hit.piece, val = v.t === 'k' ? 99999 : VAL[v.t];
+          if(!best || val > best.val) best = {val, from:i, d};
+        }
+      }
+    }
+    if(best && (best.val >= 900 || (best.val >= 320 && rnd < 0.9))){
+      return () => doBeam(best.from, best.d);
+    }
+  }
+  // 2) 앙파상 강제
+  if(canUse(c,'p') && rnd < 0.95){
+    let best = null;
+    for(let i=0;i<64;i++){
+      const p = S.b[i];
+      if(!p || p.c !== c || p.t !== 'p') continue;
+      for(const o of pawnHooks(i)){
+        const v = S.b[o.victim], val = VAL[v.t];
+        if(!best || val > best.val) best = {val, from:i, o};
+      }
+    }
+    if(best && best.val >= 320) return () => doHook(best.from, best.o);
+  }
+  // 3) 퀸 돌파
+  if(canUse(c,'q') && rnd < 0.7){
+    for(let i=0;i<64;i++){
+      const p = S.b[i];
+      if(!p || p.c !== c || p.t !== 'q') continue;
+      const saved = S.b;
+      const jm = (function(){
+        // jumpMoves 는 S 기준 → 현재 상태 그대로 사용
+        return jumpMoves(i).filter(m => S.b[m.to] && VAL[S.b[m.to].t] >= 500);
+      })();
+      if(jm.length){
+        jm.sort((a,b) => VAL[S.b[b.to].t] - VAL[S.b[a.to].t]);
+        const mv = jm[0];
+        return () => { snapshot(); const res = execMove(mv); if(res.over){ render(); renderDock(); renderBanner(); showResult(); return; } spendAbility(c,'q'); SFX.move(); endTurn(); };
+      }
+    }
+  }
+  // 4) 성벽으로 체크 막기
+  if(canUse(c,'r') && inCheck(S, c) && rnd < 0.8){
+    for(let i=0;i<64;i++){
+      const p = S.b[i];
+      if(!p || p.c !== c || p.t !== 'r') continue;
+      for(const t of adjacentSquares(i)){
+        if(S.b[t] || S.walls[t]) continue;
+        const st = cloneState(S);
+        st.walls[t] = {owner:c, ttl:2};
+        if(!inCheck(st, c)) return () => doWall(i, t);
+      }
+    }
+  }
+  // 5) 나이트 잠복 (공격받고 있을 때)
+  if(canUse(c,'n') && rnd < 0.55){
+    for(let i=0;i<64;i++){
+      const p = S.b[i];
+      if(!p || p.c !== c || p.t !== 'n') continue;
+      if(isAttacked(S, i, 'w')) return () => doHide(i);
+    }
+  }
+  // 6) 허수아비 (턴 비소모 · 아군 폰이 남아 있을 때만)
+  if(canUse(c,'k') && !S.scare[c] && !S.scareUsed[c]){
+    const hasPawn = S.b.some(p => p && p.c === c && p.t === 'p');
+    const k = findKing(S, c);
+    if(hasPawn && k >= 0 && (isAttacked(S, k, other(c)) || S.turns[c] >= 8)) return () => doScarecrow(c);
+  }
+  return null;
+}
+
+/* ─────────── 사운드 ─────────── */
+const SFX = (() => {
+  let ctx = null, muted = localStorage.getItem('sc_sound') === '0';
+  function ac(){
+    if(!ctx){
+      try{ ctx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ return null; }
+    }
+    if(ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function tone(freq, dur, type, gain, to, delay){
+    if(muted) return; const a = ac(); if(!a) return;
+    const t0 = a.currentTime + (delay || 0);
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t0);
+    if(to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain || 0.06, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(a.destination);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function noise(dur, gain, delay){
+    if(muted) return; const a = ac(); if(!a) return;
+    const t0 = a.currentTime + (delay || 0);
+    const n = Math.floor(a.sampleRate * dur);
+    const buf = a.createBuffer(1, n, a.sampleRate);
+    const d = buf.getChannelData(0);
+    for(let i=0;i<n;i++) d[i] = (Math.random()*2-1) * (1 - i/n);
+    const src = a.createBufferSource(), g = a.createGain(), f = a.createBiquadFilter();
+    src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 1400;
+    g.gain.value = gain || 0.08;
+    src.connect(f); f.connect(g); g.connect(a.destination);
+    src.start(t0);
+  }
+  return {
+    move(){ tone(430, .07, 'triangle', .045); tone(300, .05, 'sine', .03, null, .02); },
+    cap(){ noise(.13, .1); tone(170, .13, 'sawtooth', .05); },
+    ability(){ tone(520, .12, 'sine', .05, 980); tone(780, .14, 'triangle', .04, 1300, .06); },
+    beam(){ tone(1200, .18, 'sawtooth', .05, 260); noise(.12, .05); },
+    wall(){ tone(95, .16, 'square', .07); noise(.1, .09); },
+    hide(){ noise(.2, .05); tone(700, .2, 'sine', .04, 180); },
+    check(){ tone(880, .1, 'square', .05); tone(660, .14, 'square', .05, null, .09); },
+    win(){ [523,659,784,1047].forEach((f,i)=>tone(f, .22, 'triangle', .06, null, i*0.1)); },
+    lose(){ [440,330,262].forEach((f,i)=>tone(f, .28, 'sine', .06, null, i*0.13)); },
+    get muted(){ return muted; },
+    set muted(v){ muted = v; localStorage.setItem('sc_sound', v ? '0' : '1'); },
+  };
+})();
+
+/* ─────────── 렌더 ─────────── */
+const boardEl = $('#board'), fxEl = $('#fx'), bannerEl = document.querySelector('.banner');
+const cells = [];
+for(let i=0;i<64;i++){
+  const d = document.createElement('div');
+  d.dataset.sq = i; d.className = 'sq';
+  boardEl.insertBefore(d, fxEl);
+  cells.push(d);
+}
+const popSq = new Set();
+function render(){
+  const chkW = inCheck(S, 'w'), chkB = inCheck(S, 'b');
+  const tm = (S.over || ui.busy) ? null : kingThreats(S, mySide());
+  ui.kingThreat = (tm && tm.beam.length) ? tm.kingSq : -1;
+  ui.kingJumpThreat = (tm && !tm.beam.length && tm.jump.length) ? tm.kingSq : -1;
+  /* 보드에 표시할 공격자: 내 킹을 노리는 적 + 선택한 내 기물을 노리는 적 */
+  const atkSq = {};
+  const addAtk = a => { if(!(a.sq in atkSq)) atkSq[a.sq] = a.kind; };
+  if(tm) tm.atk.forEach(addAtk);
+  if(ui.sel !== null && ui.selAtk) ui.selAtk.forEach(addAtk);
+  const kW = findKing(S, 'w'), kB = findKing(S, 'b');
+  for(let i=0;i<64;i++){
+    const cell = cells[i];
+    const r = i>>3, c = i&7;
+    let cls = 'sq ' + (((r+c)&1) ? 'dark' : 'light');
+    if(ui.sel === i) cls += ' sel';
+    const p = S.b[i];
+    let h = '';
+    if(S.lastMove && (S.lastMove.from === i || S.lastMove.to === i)) h += '<i class="ov last"></i>';
+    if(p && p.t === 'k' && ((p.c === 'w' && chkW && kW === i) || (p.c === 'b' && chkB && kB === i)))
+      h += '<i class="ov chk"></i>';
+    if(ui.sel === i) h += '<i class="ov self"></i>';
+    if(c === 0) h += `<span class="coord rk">${8-r}</span>`;
+    if(r === 7) h += `<span class="coord fl">${FILES[c]}</span>`;
+    if(S.walls[i]) h += `<i class="wall"><b>${S.walls[i].ttl}</b></i>`;
+    if(p) h += `<span class="pc${popSq.has(i) ? ' pop' : ''}">${pieceHTML(p)}</span>`;
+    const mk = ui.marks[i];
+    if(mk === 'mv') h += '<i class="mk dot"></i>';
+    else if(mk === 'cap') h += '<i class="mk ring"></i>';
+    else if(mk === 'ab') h += '<i class="mk abr"></i>';
+    else if(mk === 'hook') h += '<i class="mk hookr"></i>';
+    if(ui.danger.has(i)) h += '<i class="mk skull">☠</i>';
+    const ak = atkSq[i];
+    if(ak){
+      const ranged = (ak === 'beam' || ak === 'jump');
+      h += `<i class="mk atk${ranged ? ' ranged' : ''}"></i>`;
+      h += '<i class="mk aim">🎯</i>';
+    }
+    if(ui.kingThreat === i) h += '<i class="mk threat">🏹</i>';
+    else if(ui.kingJumpThreat === i) h += '<i class="mk threat">👑</i>';
+    cell.className = cls;
+    if(cell._h !== h){ cell.innerHTML = h; cell._h = h; }
+  }
+  popSq.clear();
+  renderBanner();
+}
+function flash(sq){
+  const cell = cells[sq];
+  if(!cell) return;
+  const i = document.createElement('i');
+  i.className = 'ov flash';
+  cell.appendChild(i);
+  setTimeout(() => i.remove(), 450);
+}
+function drawBeam(from, path){
+  if(!path.length) return;
+  const pts = [ [(from&7)+0.5, (from>>3)+0.5] ];
+  for(const t of path) pts.push([(t&7)+0.5, (t>>3)+0.5]);
+  const ns = 'http://www.w3.org/2000/svg';
+  const pl = document.createElementNS(ns, 'polyline');
+  pl.setAttribute('points', pts.map(p => p.join(',')).join(' '));
+  pl.setAttribute('fill', 'none');
+  pl.setAttribute('stroke', '#7CF3FF');
+  pl.setAttribute('stroke-width', '0.14');
+  pl.setAttribute('stroke-linecap', 'round');
+  pl.setAttribute('pathLength', '1');
+  pl.setAttribute('opacity', '0.95');
+  pl.style.filter = 'drop-shadow(0 0 0.12px #4BE0F5)';
+  pl.style.strokeDasharray = '1';
+  pl.style.strokeDashoffset = '1';
+  pl.style.animation = 'beamdraw .2s ease-out forwards';
+  fxEl.appendChild(pl);
+  setTimeout(() => { pl.style.transition = 'opacity .35s'; pl.style.opacity = '0'; }, 220);
+  setTimeout(() => pl.remove(), 650);
+}
+
+/* ─────────── 배너 / 독 ─────────── */
+function renderBanner(){
+  const turn = S.turn;
+  $('#turnDot').className = 'turn-dot ' + turn;
+  let main = '', alert = false;
+  if(S.over){
+    main = S.over.winner
+      ? `<b>${sideName(S.over.winner)} 승리</b> · ${S.over.reason === 'king' ? '킹을 잡았습니다' : '경기 종료'}`
+      : `<b>무승부</b> · 스테일메이트`;
+  } else if(ui.busy){
+    main = '🤖 AI가 생각 중…';
+  } else {
+    const mine = (S.mode === 'ai' ? (turn === 'w') : true);
+    const tm = kingThreats(S, mySide());
+    const mvA = tm.move;
+    const bmA = tm.beam.filter(a => !mvA.some(m => m.sq === a.sq));
+    const jpA = tm.jump.filter(a => !mvA.some(m => m.sq === a.sq) && !bmA.some(b => b.sq === a.sq));
+    if(mvA.length){
+      alert = true;
+      main = `<span class="warn">⚠️ 체크! 적 ${atkList(mvA)}${JOSA[mvA[mvA.length-1].t]} 킹을 노려요</span>`;
+      if(bmA.length) main += ` <span class="warn">· 🏹 ${atkList(bmA)}</span>`;
+      if(jpA.length) main += ` <span class="warn">· 👑 ${atkList(jpA)}</span>`;
+    } else if(bmA.length || jpA.length){
+      alert = true;
+      if(bmA.length && !jpA.length) main = `<span class="warn">⚠️ 광선 위협! 적 ${atkList(bmA)} 사정권</span>`;
+      else if(jpA.length && !bmA.length) main = `<span class="warn">👑 돌파 위협! 적 ${atkList(jpA)} 사정권</span>`;
+      else main = `<span class="warn">⚠️ 사정권! 🏹 ${atkList(bmA)} · 👑 ${atkList(jpA)}</span>`;
+    } else {
+      main = `<b>${sideName(turn)} 차례</b>${mine ? ' · 내 차례' : ''}`;
+      if(S.hidden[turn]) main += ' <span class="hot">· 나이트 잠복</span>';
+      if(S.scareUsed[turn] && !S.scareReveal[turn]) main += ' <span class="hot">· 🎭 은신 중</span>';
+      if(S.mode === 'ai' && inCheck(S, 'b')) main += ' <span class="warn">· 🤖 흑 킹 체크</span>';
+    }
+  }
+  $('#bannerText').innerHTML = main;
+  bannerEl.classList.toggle('alert', alert);
+  $('#bannerChip').style.display = alert ? 'none' : '';
+  $('#bannerChip').textContent = S.mode === 'ai' ? '🤖 AI 대전' : '👥 2인 대전';
+  $('#modeLabel').textContent = (S.mode === 'ai' ? 'AI 대전 · 나는 백' : '2인 대전 · 번갈아');
+  const ub = $('#btnUndo');
+  const canUndo = hist.length > 0 && !ui.busy;
+  ub.disabled = !canUndo;
+  ub.setAttribute('aria-disabled', canUndo ? 'false' : 'true');
+  ub.classList.toggle('armed', canUndo && hist.length === 1);
+}
+function logMsg(t){ S.log.push(t); if(S.log.length > 60) S.log.shift(); }
+function renderDock(){
+  renderSel(); renderAbGrid(); renderCaps();
+  const f = $('#feed');
+  f.classList.toggle('empty', !S.log.length);
+  if(!S.log.length){
+    f.innerHTML = '<div class="ph">· 기보가 여기에 쌓입니다</div><div class="ph">· 기물을 눌러 이동하거나 초능력을 써 보세요</div>';
+  } else {
+    f.innerHTML = S.log.slice(-6).map(x => `<div>${x}</div>`).join('');
+  }
+}
+function threatLine(arr){
+  if(!arr || !arr.length) return '';
+  const mv = arr.filter(a => a.kind === 'move');
+  const mvSq = new Set(mv.map(a => a.sq));
+  const bm = arr.filter(a => a.kind === 'beam' && !mvSq.has(a.sq));
+  const bmSq = new Set(bm.map(a => a.sq));
+  const jp = arr.filter(a => a.kind === 'jump' && !mvSq.has(a.sq) && !bmSq.has(a.sq));
+  const parts = [];
+  if(mv.length) parts.push(`🎯 적 ${atkList(mv)}에게 노려지는 중`);
+  if(bm.length) parts.push(`🏹 적 ${atkList(bm)} 광선 사정권`);
+  if(jp.length) parts.push(`👑 적 ${atkList(jp)} 돌파 사정권`);
+  return parts.join(' · ');
+}
+function renderSel(){
+  const box = $('#selCard');
+  if(ui.busy && !S.over){
+    box.innerHTML = `<div class="empty-hint"><div class="e1">🤖</div><div class="e2"><b>AI가 수를 고르는 중</b><span>잠시만 기다려 주세요</span></div></div>`;
+    return;
+  }
+  if(ui.mode === 'bishop' && ui.queue){
+    const from = ui.queue.from;
+    let h = `<div class="dirgrid">`;
+    for(let d=0; d<4; d++){
+      const ar = ['↖','↗','↙','↘'][d];
+      const r = beamPath(from, d);
+      let lb = '·';
+      if(r.hit && r.hit.type === 'piece'){
+        const v = r.hit.piece;
+        lb = (v.c === S.turn ? '아군 ' : '') + NAME[v.t];
+      } else if(r.hit && r.hit.type === 'wall') lb = '성벽';
+      const hit = r.hit && r.hit.type === 'piece' && r.hit.piece.c !== S.turn;
+      h += `<button class="dirbtn${hit ? ' hit' : ''}" data-act="beam" data-d="${d}"><span class="ar">${ar}</span><span class="lb">${lb}</span></button>`;
+    }
+    h += `</div><button class="ghostbtn wide" data-act="cancel">취소</button>`;
+    box.classList.add('col');
+    box.innerHTML = `<div class="dirwrap">${h}</div>`;
+    return;
+  }
+  box.classList.toggle('col', ui.mode === 'wall' || ui.mode === 'hook');
+  if(ui.mode === 'bishop'){ box.classList.add('col'); } else box.classList.remove('col');
+  if(ui.mode === 'wall'){
+    box.innerHTML = `<div class="empty-hint"><div class="e1">🧱</div><div class="e2"><b>성벽을 세울 칸을 고르세요</b><span>룩 주변 8칸 중 빈 칸 · 2턴 지속</span></div></div>
+      <button class="ghostbtn" data-act="cancel">취소</button>`;
+    return;
+  }
+  if(ui.mode === 'hook'){
+    box.innerHTML = `<div class="empty-hint"><div class="e1">♟️</div><div class="e2"><b>잡을 적 기물을 고르세요</b><span>옆 칸의 적을 잡고 대각선 앞으로 이동</span></div></div>
+      <button class="ghostbtn" data-act="cancel">취소</button>`;
+    return;
+  }
+  if(ui.sel === null){
+    box.innerHTML = `<div class="empty-hint"><div class="e1">👆</div><div class="e2"><b>${sideName(S.turn)} 기물을 선택하세요</b><span>기물을 누르면 이동 칸과 그 기물의 초능력이 나타납니다</span></div></div>`;
+    return;
+  }
+  const p = S.b[ui.sel];
+  if(!p){ ui.sel = null; return renderSel(); }
+  const a = ABIL[p.t], st = S.abil[p.c][p.t];
+  const ready = canUse(p.c, p.t);
+  const cooling = st.u > 0 && S.turns[p.c] < st.ready;
+  let sub = '';
+  if(st.u <= 0) sub = `<b>${a.nm}</b> · 사용 횟수 없음`;
+  else if(cooling) sub = `<b>${a.nm}</b> · 쿨타임 ${st.ready - S.turns[p.c]}턴 남음`;
+  else sub = `<b>${a.nm}</b> · ${st.u}/${a.max}회 · ${a.desc}`;
+  const label = p.t === 'q' ? (ui.queenArm ? '발동 중' : '능력 켜기') : a.nm;
+  const sub2 = (p.t === 'q' && ui.queenArm) ? '<small>퀸을 이동하세요</small>' : `<small>${st.u}/${a.max}회</small>`;
+  const tline = threatLine(ui.selAtk);
+  box.innerHTML = `
+    <div class="sc-ico">${pieceHTML(p)}</div>
+    <div class="sc-body">
+      <div class="sc-top">${NAME[p.t]} <span class="tag">${sqName(ui.sel)}</span><span class="tag">${sideName(p.c)}</span></div>
+      <div class="sc-sub">${sub}</div>
+      ${tline ? `<div class="sc-threat">${tline}</div>` : ''}
+    </div>
+    <button class="abbtn${ready ? '' : ' off'}" data-act="abil" ${ready ? '' : 'disabled'}>${label}${sub2}</button>`;
+}
+function renderAbGrid(){
+  const c = S.turn;
+  const targeting = (ui.mode === 'bishop' || ui.mode === 'wall' || ui.mode === 'hook');
+  $('#abGrid').classList.toggle('hidetarget', targeting);
+  let h = '';
+  for(const t of ['p','n','b','r','q','k']){
+    const a = ABIL[t], st = S.abil[c][t];
+    const cooling = st.u > 0 && S.turns[c] < st.ready;
+    const on = ui.sel !== null && S.b[ui.sel] && S.b[ui.sel].t === t;
+    const pips = '●'.repeat(st.u) + '○'.repeat(Math.max(0, a.max - st.u));
+    h += `<div class="ac${st.u <= 0 ? ' dead' : (cooling ? ' cool' : '')}${on ? ' on' : ''}">
+      <span class="ai">${pieceHTML({t, c})}</span><span class="an">${a.short}</span>
+      <span class="ap">${pips}</span>
+      <span class="acd">${st.u <= 0 ? '소진' : (cooling ? '쿨 ' + (st.ready - S.turns[c]) : '준비')}</span>
+    </div>`;
+  }
+  $('#abGrid').innerHTML = h;
+}
+function renderCaps(){
+  const fmt = list => list.length ? list.slice(-10).map(p => miniHTML(p)).join('') : '<span style="font-size:8.5px;color:#3f4759">—</span>';
+  $('#capW').innerHTML = fmt(S.captured.w);
+  $('#capB').innerHTML = fmt(S.captured.b);
+  $('#btnSnd').textContent = SFX.muted ? '🔇' : '🔊';
+  $('#btnSnd').className = 'snd' + (SFX.muted ? ' off' : '');
+}
+
+/* ─────────── 모달 ─────────── */
+function openSheet(title, body, foot){
+  $('#sheetTitle').textContent = title;
+  $('#sheetBody').innerHTML = body;
+  $('#sheetFoot').innerHTML = foot || '';
+  $('#modal').classList.add('open');
+}
+function closeSheet(){ $('#modal').classList.remove('open'); }
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => t.classList.remove('show'), 1700);
+}
+const CODEX_HTML = '<div class="codex">' + ['k','q','r','b','n','p'].map(t =>
+  `<div class="cx"><span class="cxi">${pieceHTML({t, c:'w'})}</span><span class="cxi dk">${pieceHTML({t, c:'b'})}</span>` +
+  `<span class="cxn"><b>${NAME[t]}</b><i>${ABIL[t].nm}</i></span></div>`).join('') + '</div>';
+const RULES_HTML = `
+<div class="rules">
+  <h3>🎯 이기는 법</h3>
+  <p>상대 <b>킹을 직접 잡으면</b> 바로 승리합니다. 킹이 공격받는 상태가 되면 화면에 <b>체크 알림</b>이 뜨고, 그런 수에는 <b>☠ 표시</b>가 붙으니 조심하세요.</p>
+  <p>체크가 아닐 때는 <b>킹이 공격받는 칸으로 스스로 들어갈 수 없습니다</b>(☠ 칸은 이동 불가). 내 차례에 킹이 안전하게 움직일 수도, 다른 기물이나 초능력으로 둘 수도 없다면 <b>무승부(스테일메이트)</b>로 끝납니다.</p>
+  <p>킹이 공격받으면 상단 배너에 <b>어떤 적 기물(칸)이 노리는지</b> 나오고, 그 적 기물 칸에 <b>🎯 주황 링</b>이 뜹니다. 내 기물을 누르면 그 기물을 잡을 수 있는 적도 <b>같은 표시</b>로 알려 줍니다. 🏹 광선 · 👑 돌파 사정권은 점선 링입니다.</p>
+  <h3>♟️ 기본 규칙</h3>
+  <ul>
+    <li>일반 체스 행마 · 캐슬링 가능 (앙파상은 없음 — 폰의 초능력으로 대신합니다)</li>
+    <li>폰이 끝줄에 닿으면 <b>퀸으로 자동 승진</b></li>
+    <li>초능력은 내 차례에 <b>1개</b> 사용할 수 있고, 쓰면 그 턴이 끝납니다</li>
+    <li>단, 퀸 능력 켜기와 킹의 허수아비 소환은 <b>턴을 쓰지 않습니다</b></li>
+  </ul>
+  <h3>♟️ 기물 도감 <span class="tagline">백 · 흑</span></h3>
+  ${CODEX_HTML}
+  <h3>✨ 초능력 6종 <span class="tagline">팀당 · 턴제</span></h3>
+  <div class="ab"><b>♟️ 폰 · 앙파상 강제</b><span>2회 · 쿨타임 2턴</span>
+    <p>선택한 폰 옆(좌·우)에 적 기물(킹 제외)이 있으면, 그 기물을 잡으면서 대각선 앞 칸으로 이동합니다.</p></div>
+  <div class="ab"><b>🗡️ 나이트 · 암살 잠복</b><span>2회 · 쿨타임 3턴</span>
+    <p>나이트가 보드 밖으로 사라져 상대의 공격을 피합니다. 다음 내 턴이 시작되면 원래 자리 기준 나이트 이동 칸으로 자동 복귀하며, 그 칸에 적이 있으면 잡습니다. 이동 칸이 모두 아군 기물로 막힌 드문 경우에만 직전 위치(또는 인접 빈 칸)로 복귀합니다.</p></div>
+  <div class="ab"><b>🏹 비숍 · 원거리 공격</b><span>2회 · 쿨타임 3턴</span>
+    <p>비숍이 제자리에서 대각선 4방향 중 하나로 광선을 쏩니다. 보드 벽에 닿으면 <b>최대 1회 반사</b>되고, 모서리에 닿으면 진행 방향이 그대로 뒤집혀 되돌아옵니다. 처음 만나는 기물에서 멈추며 적은 제거, 아군은 불발(피해 없음)입니다.</p></div>
+  <div class="ab"><b>🧱 룩 · 성벽 생성</b><span>2회 · 쿨타임 3턴</span>
+    <p>룩 주변 8칸 중 빈 칸에 성벽을 세웁니다. 성벽은 양쪽 모두 통과할 수 없고 <b>상대 턴 2회</b> 동안 유지됩니다. 적 기물이 성벽 칸을 공격하면 부서집니다.</p></div>
+  <div class="ab"><b>👑 퀸 · 길을 비켜라</b><span>2회 · 쿨타임 2턴</span>
+    <p>능력을 켜면 이번 턴 퀸이 <b>아군 기물을 뛰어넘어</b> 직선·대각선으로 이동합니다. 적 기물은 뛰어넘을 수 없습니다.</p></div>
+  <div class="ab"><b>🎭 킹 · 허수아비 소환</b><span>1회 · 턴 소모 없음</span>
+    <p>살아있는 내 폰 하나가 <b>비밀리에</b> 가짜 킹이 됩니다. 누가 허수아비인지는 양쪽 모두 알 수 없고, 진짜 킹이 잡히기 직전에 허수아비가 살아 있으면 그 폰이 대신 쓰러지고 킹은 살아남습니다. 이때 공격한 기물은 원래 자리로 돌아가 공격이 무효가 됩니다.</p></div>
+  <h3>🎮 모드</h3>
+  <ul>
+    <li><b>🤖 AI 대전</b> — 나는 백, AI가 초능력까지 쓰며 둡니다</li>
+    <li><b>👥 2인 대전</b> — 한 폰에서 번갈아 둡니다</li>
+    <li><b>↩ 되돌리기</b> — 화면 아래 보라색 <b>↩ 되돌리기</b> 버튼으로 직전 수를 되돌립니다. AI 대전에서는 내 수 직전까지, 2인 대전에서는 1수 직전까지 되돌아가며, 되돌릴 수가 없을 때는 버튼이 흐려집니다.</li>
+  </ul>
+</div>`;
+function showRules(){ openSheet('규칙 · 초능력 6종', RULES_HTML, `<button class="big pri" data-act="close">확인</button>`); }
+function showNewGame(){
+  const cur = S.mode;
+  openSheet('새 게임', `
+    <div class="modeSel">
+      <button class="modeBtn${cur === 'ai' ? ' on' : ''}" data-act="mode" data-mode="ai">
+        <div class="m1">🤖</div><div class="m2">AI 대전</div><div class="m3">나는 백 · AI가 흑</div>
+      </button>
+      <button class="modeBtn${cur === 'pvp' ? ' on' : ''}" data-act="mode" data-mode="pvp">
+        <div class="m1">👥</div><div class="m2">2인 대전</div><div class="m3">한 폰에서 번갈아</div>
+      </button>
+    </div>
+    <p style="font-size:11.5px;color:#8f9ab1;margin:0 0 4px">새 게임을 시작하면 지금까지의 수는 사라집니다.</p>`,
+    `<button class="big" data-act="close">취소</button><button class="big pri" data-act="start">시작하기</button>`);
+  $('#modal').dataset.mode = cur;
+}
+function showResult(){
+  if(S.over && !S.over.winner){
+    openSheet('게임 종료', `
+      <div class="resultEm">🤝</div>
+      <div class="resultT">무승부</div>
+      <div class="resultS">킹이 안전하게 둘 수 있는 수가 하나도 없어 무승부(스테일메이트)로 끝났습니다.</div>`,
+      `<button class="big" data-act="undoResult">↩ 되돌리기</button><button class="big pri" data-act="again">새 게임</button>`);
+    return;
+  }
+  const w = S.over ? S.over.winner : 'w';
+  const iWon = (S.mode === 'ai') ? (w === 'w') : true;
+  const em = (S.mode === 'ai') ? (iWon ? '🏆' : '💀') : '🏁';
+  const title = (S.mode === 'ai') ? (iWon ? '승리했습니다!' : '패배…') : `${sideName(w)} 승리!`;
+  const sub = (S.mode === 'ai')
+      ? (iWon ? '킹을 잡았습니다. 아드님과 2인 대전도 해 보세요!' : 'AI에게 킹을 내줬습니다. 다시 도전해 보세요.')
+      : `킹을 잡아 ${sideName(w)}가 이겼습니다.`;
+  if(iWon) SFX.win(); else SFX.lose();
+  openSheet('게임 종료', `
+    <div class="resultEm">${em}</div>
+    <div class="resultT">${title}</div>
+    <div class="resultS">${sub}</div>`,
+    `<button class="big" data-act="undoResult">↩ 되돌리기</button><button class="big pri" data-act="again">새 게임</button>`);
+}
+
+/* ─────────── 이벤트 ─────────── */
+boardEl.addEventListener('click', e => {
+  const cell = e.target.closest('.sq');
+  if(!cell) return;
+  onCellTap(+cell.dataset.sq);
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if(!b) return;
+  const act = b.dataset.act;
+  if(act === 'close'){ closeSheet(); return; }
+  if(act === 'cancel'){ ui.mode = null; ui.queue = null; render(); renderDock(); return; }
+  if(act === 'beam'){
+    const from = ui.queue.from, d = +b.dataset.d;
+    ui.mode = null; ui.queue = null;
+    doBeam(from, d);
+    return;
+  }
+  if(act === 'abil'){ doAbility(); return; }
+  if(act === 'mode'){
+    $('#modal').dataset.mode = b.dataset.mode;
+    document.querySelectorAll('.modeBtn').forEach(x => x.classList.toggle('on', x === b));
+    return;
+  }
+  if(act === 'start'){
+    const m = $('#modal').dataset.mode || 'ai';
+    closeSheet(); startGame(m); return;
+  }
+  if(act === 'again'){ closeSheet(); showNewGame(); return; }
+  if(act === 'undoResult'){ closeSheet(); undo(); return; }
+});
+function doAbility(){
+  if(ui.sel === null || ui.busy || S.over) return;
+  const sq = ui.sel, p = S.b[sq];
+  if(!p || p.c !== S.turn) return;
+  if(!canUse(p.c, p.t)){ toast('아직 사용할 수 없습니다'); return; }
+  switch(p.t){
+    case 'p': {
+      const hooks = pawnHooks(sq);
+      if(!hooks.length){ toast('옆 칸에 잡을 적 기물이 없습니다'); return; }
+      if(hooks.length === 1){ doHook(sq, hooks[0]); return; }
+      ui.mode = 'hook';
+      ui.queue = {from:sq, map:{}, targets:[]};
+      for(const o of hooks){
+        ui.queue.map[o.victim] = o; ui.queue.map[o.dest] = o;
+        ui.queue.targets.push(o.victim, o.dest);
+        ui.marks[o.victim] = 'ab'; ui.marks[o.dest] = 'hook';
+      }
+      render(); renderDock();
+      return;
+    }
+    case 'n': doHide(sq); return;
+    case 'b': {
+      ui.mode = 'bishop'; ui.queue = {from:sq};
+      render(); renderDock();
+      return;
+    }
+    case 'r': {
+      const targets = adjacentSquares(sq).filter(t => !S.b[t] && !S.walls[t]);
+      if(!targets.length){ toast('성벽을 세울 빈 칸이 없습니다'); return; }
+      ui.mode = 'wall'; ui.queue = {from:sq, targets};
+      for(const t of targets) ui.marks[t] = 'ab';
+      render(); renderDock();
+      return;
+    }
+    case 'q': {
+      if(ui.queenArm){ toast('이미 발동 중입니다 · 퀸을 이동하세요'); return; }
+      const jm = jumpMoves(sq);
+      if(!jm.length){ toast('뛰어넘어 갈 곳이 없습니다'); return; }
+      ui.queenArm = true;
+      buildTargets();
+      for(const mv of jm) ui.marks[mv.to] = S.b[mv.to] ? 'cap' : 'mv';
+      render(); renderDock();
+      toast('👑 퀸 능력 발동 · 아군을 뛰어넘어 이동하세요');
+      return;
+    }
+    case 'k': doScarecrow(p.c); return;
+  }
+}
+$('#btnRules').onclick = showRules;
+$('#btnNew').onclick = showNewGame;
+$('#sheetX').onclick = closeSheet;
+$('#modal').addEventListener('click', e => { if(e.target.id === 'modal') closeSheet(); });
+$('#btnSnd').onclick = () => { SFX.muted = !SFX.muted; renderCaps(); };
+$('#btnUndo').onclick = undo;
+
+function undo(){
+  if(ui.busy || !hist.length) return;
+  let idx = hist.length - 1;
+  if(S.mode === 'ai'){
+    /* AI 대전: 내 수 직전(내 차례 스냅샷)까지 거슬러 올라간다 */
+    let i = idx, guard = 0;
+    while(i >= 0 && hist[i].turn !== 'w' && guard++ < 8) i--;
+    if(i >= 0 && hist[i].turn === 'w') idx = i;
+  }
+  const st = hist[idx];
+  if(!st) return;
+  hist.length = idx;
+  S = st; S.over = null;
+  ui.sel = null; ui.marks = {}; ui.danger = new Set(); ui.mode = null; ui.queue = null; ui.queenArm = false;
+  ui.busy = false;
+  closeSheet();
+  render(); renderDock();
+  toast('↩ 직전 수를 되돌렸습니다');
+  /* 되돌린 상태가 AI 차례라면 AI가 이어서 두도록 한다 (턴 교착 방지) */
+  if(S.mode === 'ai' && S.turn === 'b' && !S.over){
+    ui.busy = true; renderDock(); renderBanner();
+    setTimeout(aiPlay, 430);
+  }
+}
+function startGame(mode){
+  S = freshState(mode);
+  hist = [];
+  resetUI();
+  S.turns.w = 1;
+  ui.busy = false;
+  render(); renderDock();
+  toast(mode === 'ai' ? '🤖 AI 대전 시작 · 나는 백' : '👥 2인 대전 시작');
+}
+
+/* ─────────── 부트 ─────────── */
+(function boot(){
+  resetUI();
+  S = freshState('ai');
+  S.turns.w = 1;
+  if(location.pathname.indexOf('/chess/') >= 0) $('#backLink').hidden = false;
+  render(); renderDock();
+  if(!localStorage.getItem('sc_seen')){
+    localStorage.setItem('sc_seen', '1');
+    setTimeout(() => toast('👆 기물을 누르면 초능력 버튼이 나타나요'), 700);
+  }
+  document.addEventListener('pointerdown', () => SFX.move && 0, {once:true});
+})();
+
+/* 테스트 훅 */
+window.CHESS = {
+  get S(){ return S; }, get ui(){ return ui; }, get hist(){ return hist; },
+  startGame, undo, execMove, genAll, bestMove, endTurn, doBeam, doHook, doHide, doWall,
+  legalMoves, abilityMoves, hasLegalAction, judgeNoAction, kingSafeAfter, execAbilityMove, genMovesAt,
+  doScarecrow, beamPath, pawnHooks, jumpMoves, inCheck, findKing, square: sqName, canUse, aiPlay, aiAbility,
+  snapshot, showResult, closeSheet,
+  attackersOf, kingThreats, mySide, threatLine, atkList, render, renderDock, selectPiece,
+};
+</script>
+</body>
+</html>
