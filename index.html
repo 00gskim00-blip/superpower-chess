@@ -1529,8 +1529,9 @@ const MOTION = (() => {
         el.style.zIndex = '8';
         anim(el, [
           {offset:0, opacity:1, transform:'translate3d(0,0,0) scale(1)'},
-          {offset:1, opacity:0, transform:'translate3d(0,0,0) scale(.62)'}
-        ], 220, null);
+          {offset:.55, opacity:.22, transform:'translate3d(0,-4%,0) scale(.82)'},
+          {offset:1, opacity:0, transform:'translate3d(0,-8%,0) scale(.55)'}
+        ], 170, null);
         stats.fades++;
       }
       for(const sq of pl.walls){
