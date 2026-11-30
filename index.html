@@ -143,6 +143,12 @@
   .coord.fl{right:2px; bottom:0px;}
   .fx{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:5;}
   @keyframes beamdraw{to{stroke-dashoffset:0}}
+  /* 이동 모션 오버레이 — 기물이 칸 사이를 지나는 동안에만 존재하는 클론 */
+  .fxpc{position:absolute; pointer-events:none; z-index:9; display:grid; place-items:center;
+    filter:drop-shadow(0 3px 5px rgba(12,6,26,.42)); will-change:transform,opacity;}
+  .fxpc svg{width:100%; height:100%; display:block;}
+  .fxpc.fxwall{filter:none;}
+  @media (prefers-reduced-motion: reduce){ .fxpc{display:none;} }
 
   /* ───── 하단 독 ───── */
   .dock{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:6px; padding:6px 8px 8px; overflow-y:auto;
@@ -667,7 +673,7 @@ function execMove(mv){
     if(mv.from === 0)  S.castling.bQ = false;
     if(mv.from === 7)  S.castling.bK = false;
   }
-  S.lastMove = {from:mv.from, to:mv.to, castle:mv.castle, promo:mv.promo};
+  S.lastMove = {from:mv.from, to:mv.to, castle:mv.castle, promo:mv.promo, jump:!!mv.jump};
   let t;
   if(mv.castle){
     t = `${sideName(p.c)} 캐슬링 · 킹 ${sqName(mv.from)}→${sqName(mv.to)}`;
@@ -1108,8 +1114,18 @@ function jumpMoves(from, st){
   }
   return out;
 }
+const tapQueue = [];
+function drainTaps(){
+  if(!tapQueue.length) return;
+  const sq = tapQueue.shift();
+  onCellTap(sq);
+  /* 선택처럼 애니메이션을 일으키지 않은 탭이면 남은 탭을 바로 이어서 처리 */
+  if(tapQueue.length && !MOTION.busy) setTimeout(drainTaps, 0);
+}
 function onCellTap(sq){
   if(ui.busy || S.over) return;
+  /* 이동모션이 도는 동안의 터치는 착지 직후 순서대로 한 번씩 반영 (놓치는 탭 방지) */
+  if(MOTION.busy){ if(tapQueue.length < 4) tapQueue.push(sq); MOTION.onIdle(drainTaps); return; }
   if(ui.mode === 'wall'){
     if(ui.queue && ui.queue.targets.includes(sq)){ doWall(ui.queue.from, sq); return; }
     ui.mode = null; ui.queue = null; render(); renderDock(); return;
@@ -1412,7 +1428,177 @@ for(let i=0;i<64;i++){
   cells.push(d);
 }
 const popSq = new Set();
+
+/* ─────────── 이동 모션 ───────────
+   상태가 바뀐 뒤 render() 가 직전에 그렸던 보드와 현재 보드를 비교해서,
+   자리가 달라진 기물을 출발 칸에서 도착 칸까지 미끄러뜨린다.
+   도착 칸의 실제 기물은 클론이 도착할 때까지 숨겨 두었다가 그 자리에서
+   드러내므로 겹침·순간이동·깜빡임이 없다. 일반 이동·포획·AI 착수·나이트
+   잠복/복귀·퀸 돌파·캐슬링·되돌리기가 모두 같은 규칙으로 처리된다. */
+const MOTION = (() => {
+  const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const EASE = 'cubic-bezier(.22,1,.36,1)';
+  const sup = new Set();      /* 클론이 날아가고 있는 도착 칸 — 실제 기물 숨김 */
+  const lost = new Map();     /* 잠시 사라진 기물 id → 마지막 칸 (나이트 복귀·되돌리기) */
+  const fins = new Set();
+  let prev = null, prevWalls = new Set();
+  let running = 0, flushing = false, idleCb = null;
+  const stats = {moves:0, arcs:0, fades:0, walls:0, lastDur:0};
+
+  function snap(){
+    const m = new Map(), w = new Set();
+    if(S){
+      for(let i=0;i<64;i++){
+        const p = S.b[i];
+        if(p) m.set(p.id, {sq:i, t:p.t, c:p.c});
+        if(S.walls[i]) w.add(i);
+      }
+    }
+    return {m, w};
+  }
+  function box(i){
+    const br = boardEl.getBoundingClientRect(), cr = cells[i].getBoundingClientRect();
+    return {x:cr.left - br.left, y:cr.top - br.top, w:cr.width, h:cr.height};
+  }
+  function ghost(p, b){
+    const el = document.createElement('div');
+    el.className = 'fxpc';
+    el.style.left = (b.x + b.w * .05) + 'px';
+    el.style.top = (b.y + b.h * .05) + 'px';
+    el.style.width = (b.w * .9) + 'px';
+    el.style.height = (b.h * .9) + 'px';
+    el.innerHTML = pieceHTML(p);
+    boardEl.appendChild(el);
+    return el;
+  }
+  function anim(el, keys, dur, ownSq){
+    running++;
+    let done = false;
+    let a = null;
+    try{ a = el.animate(keys, {duration:dur, easing:'linear', fill:'forwards'}); }
+    catch(e){ el.remove(); running = Math.max(0, running - 1); if(ownSq != null) sup.delete(ownSq); return; }
+    const fin = () => {
+      if(done) return; done = true;
+      fins.delete(fin);
+      try{ a.cancel(); }catch(e){}
+      el.remove();
+      running = Math.max(0, running - 1);
+      if(ownSq != null) sup.delete(ownSq);
+      /* 모든 클론이 도착한 순간에만 다시 그려서 숨겼던 실제 기물을 드러낸다 */
+      if(running === 0 && !flushing){
+        if(sup.size) sup.clear();
+        render();
+        if(idleCb){ const f = idleCb; idleCb = null; f(); }
+      }
+    };
+    fins.add(fin);
+    a.onfinish = fin;
+    /* 백그라운드 탭 등으로 finish 이벤트가 누락되어도 기물이 사라진 채 남지 않도록 */
+    setTimeout(fin, dur + 140);
+  }
+  /* render() 시작 시: 이번에 움직일 기물을 계산하고 도착 칸을 숨긴다 */
+  function prepare(){
+    const cur = snap(), pl = {moves:[], fades:[], walls:[]};
+    if(prev && !REDUCED){
+      for(const [id, c] of cur.m){
+        const o = prev.m.get(id);
+        if(o && o.sq !== c.sq) pl.moves.push({from:o.sq, to:c.sq, p:{t:o.t, c:c.c}});
+        else if(!o){
+          const l = lost.get(id);
+          if(l && Date.now() - l.at < 8000){ pl.moves.push({from:l.sq, to:c.sq, p:{t:c.t, c:c.c}}); lost.delete(id); }
+        }
+      }
+      for(const [id, o] of prev.m){
+        if(!cur.m.has(id)){ pl.fades.push({sq:o.sq, p:o}); lost.set(id, {sq:o.sq, at:Date.now()}); }
+      }
+      for(const sq of prevWalls) if(!cur.w.has(sq)) pl.walls.push(sq);
+      /* 한 번에 너무 많은 변화(국면 통째 교체 등)는 이동모션으로 오해하지 않는다 */
+      if(pl.moves.length + pl.fades.length > 6){ pl.moves.length = 0; pl.fades.length = 0; pl.walls.length = 0; }
+    }
+    for(const m of pl.moves) if(m.to !== m.from) sup.add(m.to);
+    prev = cur; prevWalls = cur.w;
+    return pl;
+  }
+  /* render() 끝: 클론을 만들어 실제로 움직인다 */
+  function play(pl){
+    if(!pl || REDUCED || (!pl.moves.length && !pl.fades.length && !pl.walls.length)) return;
+    try{
+      const hitSq = new Set(pl.fades.map(f => f.sq));
+      for(const f of pl.fades){
+        const el = ghost(f.p, box(f.sq));
+        el.style.zIndex = '8';
+        anim(el, [
+          {offset:0, opacity:1, transform:'translate3d(0,0,0) scale(1)'},
+          {offset:1, opacity:0, transform:'translate3d(0,0,0) scale(.62)'}
+        ], 220, null);
+        stats.fades++;
+      }
+      for(const sq of pl.walls){
+        const b = box(sq);
+        const el = document.createElement('div');
+        el.className = 'fxpc fxwall';
+        el.style.cssText = `left:${b.x.toFixed(2)}px;top:${b.y.toFixed(2)}px;width:${b.w.toFixed(2)}px;height:${b.h.toFixed(2)}px;`;
+        el.innerHTML = '<i class="wall" style="animation:none"></i>';
+        boardEl.appendChild(el);
+        anim(el, [
+          {offset:0, opacity:1, transform:'translate3d(0,0,0) scale(1) rotate(0deg)'},
+          {offset:1, opacity:0, transform:'translate3d(0,8%,0) scale(.88) rotate(4deg)'}
+        ], 240, null);
+        stats.walls++;
+      }
+      for(const m of pl.moves){
+        const a = box(m.from), b = box(m.to);
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        const isJump = !!(S.lastMove && S.lastMove.jump && S.lastMove.from === m.from && S.lastMove.to === m.to);
+        const arc = m.p.t === 'n' || isJump;
+        const dur = Math.round(Math.min(280, 232 + dist * .14));
+        const el = ghost(m.p, a);
+        if(arc){
+          /* 나이트 도약 · 퀸 돌파: 살짝 떠올랐다 내려앉는 아치 */
+          const lift = Math.min(32, 11 + dist * .15);
+          anim(el, [
+            {offset:0, transform:'translate3d(0,0,0) scale(1)', easing:'cubic-bezier(.3,.7,.4,1)'},
+            {offset:.5, transform:`translate3d(${(dx*.5).toFixed(2)}px,${(dy*.5 - lift).toFixed(2)}px,0) scale(1.12)`, easing:'cubic-bezier(.4,0,.6,1)'},
+            {offset:1, transform:`translate3d(${dx.toFixed(2)}px,${dy.toFixed(2)}px,0) scale(1)`}
+          ], dur + 40, m.to);
+          stats.arcs++;
+        } else {
+          anim(el, [
+            {offset:0, transform:'translate3d(0,0,0)', easing:EASE},
+            {offset:1, transform:`translate3d(${dx.toFixed(2)}px,${dy.toFixed(2)}px,0)`}
+          ], dur, m.to);
+        }
+        if(hitSq.has(m.to)) setTimeout(() => flash(m.to), Math.round(dur * .62));
+        stats.moves++; stats.lastDur = dur;
+      }
+    }catch(err){
+      console.error('[motion] 이동 모션 처리 오류:', err);
+      sup.clear();
+      try{ render(); }catch(e){}
+    }
+  }
+  /* 즉시 끝내기 (되돌리기·새 게임 직전) */
+  function finishAll(){
+    if(!running && !fins.size){ sup.clear(); idleCb = null; return; }
+    flushing = true;
+    for(const f of Array.from(fins)) f();
+    fins.clear(); running = 0; flushing = false; sup.clear(); idleCb = null;
+  }
+  function reset(){ finishAll(); lost.clear(); prev = null; prevWalls = new Set(); idleCb = null; }
+
+  return {
+    prepare, play, reset, finishAll,
+    /* 이동모션 중 들어온 터치를 기물이 착지한 뒤 한 번만 처리 */
+    onIdle(fn){ idleCb = fn; },
+    get sup(){ return sup; },
+    get busy(){ return running > 0; },
+    get stats(){ return {...stats}; },
+    get reduced(){ return REDUCED; },
+  };
+})();
 function render(){
+  const __plan = MOTION.prepare();
   const chkW = inCheck(S, 'w'), chkB = inCheck(S, 'b');
   const tm = (S.over || ui.busy) ? null : kingThreats(S, mySide());
   ui.kingThreat = (tm && tm.beam.length) ? tm.kingSq : -1;
@@ -1437,7 +1623,7 @@ function render(){
     if(c === 0) h += `<span class="coord rk">${8-r}</span>`;
     if(r === 7) h += `<span class="coord fl">${FILES[c]}</span>`;
     if(S.walls[i]) h += `<i class="wall"><b>${S.walls[i].ttl}</b></i>`;
-    if(p) h += `<span class="pc${popSq.has(i) ? ' pop' : ''}">${pieceHTML(p)}</span>`;
+    if(p && !MOTION.sup.has(i)) h += `<span class="pc${popSq.has(i) ? ' pop' : ''}">${pieceHTML(p)}</span>`;
     const mk = ui.marks[i];
     if(mk === 'mv') h += '<i class="mk dot"></i>';
     else if(mk === 'cap') h += '<i class="mk ring"></i>';
@@ -1456,6 +1642,7 @@ function render(){
     if(cell._h !== h){ cell.innerHTML = h; cell._h = h; }
   }
   popSq.clear();
+  MOTION.play(__plan);
   renderBanner();
 }
 function flash(sq){
@@ -1484,6 +1671,33 @@ function drawBeam(from, path){
   pl.style.strokeDashoffset = '1';
   pl.style.animation = 'beamdraw .2s ease-out forwards';
   fxEl.appendChild(pl);
+  /* 궤적의 뜨거운 심 */
+  const core = document.createElementNS(ns, 'polyline');
+  core.setAttribute('points', pl.getAttribute('points'));
+  core.setAttribute('fill', 'none'); core.setAttribute('stroke', '#EAFFFF');
+  core.setAttribute('stroke-width', '0.045'); core.setAttribute('stroke-linecap', 'round');
+  core.setAttribute('pathLength', '1'); core.setAttribute('opacity', '0.9');
+  core.style.strokeDasharray = '1'; core.style.strokeDashoffset = '1';
+  core.style.animation = 'beamdraw .2s ease-out forwards';
+  fxEl.appendChild(core);
+  /* 광선 머리: 경로를 따라 달려가는 빛 */
+  try{
+    const d = 'M' + pts.map(p => p.join(',')).join(' L');
+    const head = document.createElementNS(ns, 'g');
+    const halo = document.createElementNS(ns, 'circle');
+    halo.setAttribute('r', '0.24'); halo.setAttribute('fill', 'rgba(124,243,255,.35)');
+    const dot = document.createElementNS(ns, 'circle');
+    dot.setAttribute('r', '0.105'); dot.setAttribute('fill', '#EAFFFF');
+    head.appendChild(halo); head.appendChild(dot);
+    const am = document.createElementNS(ns, 'animateMotion');
+    am.setAttribute('dur', '0.21s'); am.setAttribute('path', d); am.setAttribute('fill', 'freeze');
+    head.appendChild(am);
+    fxEl.appendChild(head);
+    setTimeout(() => { head.style.transition = 'opacity .25s'; head.style.opacity = '0'; }, 240);
+    setTimeout(() => head.remove(), 760);
+  }catch(e){ /* animateMotion 미지원 시 궤적만으로 동작 */ }
+  setTimeout(() => { core.style.transition = 'opacity .3s'; core.style.opacity = '0'; }, 220);
+  setTimeout(() => core.remove(), 650);
   setTimeout(() => { pl.style.transition = 'opacity .35s'; pl.style.opacity = '0'; }, 220);
   setTimeout(() => pl.remove(), 650);
 }
@@ -1770,7 +1984,7 @@ document.addEventListener('click', e => {
   if(act === 'undoResult'){ closeSheet(); undo(); return; }
 });
 function doAbility(){
-  if(ui.sel === null || ui.busy || S.over) return;
+  if(ui.sel === null || ui.busy || S.over || MOTION.busy) return;
   const sq = ui.sel, p = S.b[sq];
   if(!p || p.c !== S.turn) return;
   if(!canUse(p.c, p.t)){ toast('아직 사용할 수 없습니다'); return; }
@@ -1826,6 +2040,8 @@ $('#btnUndo').onclick = undo;
 
 function undo(){
   if(ui.busy || !hist.length) return;
+  tapQueue.length = 0;
+  MOTION.finishAll();   /* 진행 중인 이동 모션은 먼저 끝내고 되돌린다 */
   let idx = hist.length - 1;
   if(S.mode === 'ai'){
     /* AI 대전: 내 수 직전(내 차례 스냅샷)까지 거슬러 올라간다 */
@@ -1849,6 +2065,8 @@ function undo(){
   }
 }
 function startGame(mode){
+  tapQueue.length = 0;
+  MOTION.reset();
   S = freshState(mode);
   hist = [];
   resetUI();
@@ -1874,7 +2092,7 @@ function startGame(mode){
 
 /* 테스트 훅 */
 window.CHESS = {
-  get S(){ return S; }, get ui(){ return ui; }, get hist(){ return hist; },
+  get S(){ return S; }, get ui(){ return ui; }, get hist(){ return hist; }, motion: MOTION,
   startGame, undo, execMove, genAll, bestMove, endTurn, doBeam, doHook, doHide, doWall,
   legalMoves, abilityMoves, hasLegalAction, judgeNoAction, kingSafeAfter, execAbilityMove, genMovesAt,
   doScarecrow, beamPath, pawnHooks, jumpMoves, inCheck, findKing, square: sqName, canUse, aiPlay, aiAbility,
