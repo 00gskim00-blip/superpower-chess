@@ -876,51 +876,79 @@
   }
 
   /* ── 카메라 ───────────────────────────────────────────────────────────── */
-  const view = { theta: 0, phi: 0.66, zoom: 1 };
+  // 고도 = 90° − phi. 기본 3D·흑 시점은 49°로 살짝 눕혀 기물 입체감을 살린다.
+  const view = { theta: 0, phi: 0.715, zoom: 1 };
   const VIEWS = {
-    '3d': { theta: 0, phi: 0.66, zoom: 1 },
+    '3d': { theta: 0, phi: 0.715, zoom: 1 },
     top: { theta: 0, phi: 0.10, zoom: 1 },
-    flip: { theta: Math.PI, phi: 0.66, zoom: 1 },
+    flip: { theta: Math.PI, phi: 0.715, zoom: 1 },
   };
 
+  // 캔버스 대비 보드 실루엣 채움 목표 (가로·세로)
+  const FIT_X = 0.966, FIT_Y = 0.958;
+
+  // 실제로 보이는 실루엣만 맞춘다 — 보드 상판 네 모서리·바닥 테두리·기물 최상단.
+  // (이전에는 보드 위 허공(y=1.16)의 가상 점이 가로 폭을 잡아먹어 보드가 작게 보였다.)
   const fitPts = (() => {
     const pts = [];
-    for (const x of [-HALF, 0, HALF]) for (const z of [-HALF, 0, HALF]) for (const y of [-0.46, 1.16]) {
+    for (const x of [-HALF, 0, HALF]) for (const z of [-HALF, 0, HALF]) for (const y of [-0.46, TILE_TOP]) {
       pts.push(new T.Vector3(x, y, z));
     }
-    for (const x of [-3.5, 0, 3.5]) for (const z of [-3.5, 3.5]) pts.push(new T.Vector3(x, 1.25, z));
+    for (const x of [-3.5, 3.5]) for (const z of [-3.5, 3.5]) pts.push(new T.Vector3(x, 1.62, z));
     return pts;
   })();
   const projM = new T.Matrix4();
   const tmpV = new T.Vector3();
+  let camAspect = 1;
+  let lift = 0;                       // 보드가 캔버스 세로 중앙에 오도록 카메라 리그를 내리는 값
 
   function placeCamera(R) {
     const sp = Math.sin(view.phi), cp = Math.cos(view.phi);
-    camera.position.set(R * sp * Math.sin(view.theta), target.y + R * cp, R * sp * Math.cos(view.theta));
+    const ty = target.y - lift;
+    camera.position.set(R * sp * Math.sin(view.theta), ty + R * cp, R * sp * Math.cos(view.theta));
     camera.up.set(0, 1, 0);
-    camera.lookAt(target);
+    camera.lookAt(target.x, ty, target.z);
     camera.updateMatrixWorld(true);
   }
-  function maxNdc(R) {
+  function ndcBox(R) {
     placeCamera(R);
     projM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    let mx = 0;
+    const b = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
     for (const p of fitPts) {
       tmpV.copy(p).applyMatrix4(projM);
-      const v = Math.max(Math.abs(tmpV.x), Math.abs(tmpV.y));
-      if (v > mx) mx = v;
+      if (tmpV.x < b.x0) b.x0 = tmpV.x;
+      if (tmpV.x > b.x1) b.x1 = tmpV.x;
+      if (tmpV.y < b.y0) b.y0 = tmpV.y;
+      if (tmpV.y > b.y1) b.y1 = tmpV.y;
     }
-    return mx;
+    return b;
   }
-  function applyCamera() {
-    camera.aspect = 1;
-    camera.updateProjectionMatrix();
+  function fitRadius() {
     let lo = 3, hi = 90;
     for (let i = 0; i < 22; i++) {
-      const mid = (lo + hi) / 2;
-      if (maxNdc(mid) > 0.93) lo = mid; else hi = mid;
+      const mid = (lo + hi) / 2, b = ndcBox(mid);
+      const fx = ((b.x1 - b.x0) / 2) / FIT_X;
+      const fy = ((b.y1 - b.y0) / 2) / FIT_Y;
+      if (Math.max(fx, fy) > 1) lo = mid; else hi = mid;
     }
-    placeCamera(hi * view.zoom);
+    return hi;
+  }
+  function applyCamera() {
+    camera.aspect = camAspect;
+    camera.updateProjectionMatrix();
+    lift = 0;
+    let R = fitRadius();
+    // 세로 광학 중심 보정: 실루엣의 세로 무게중심을 캔버스 중앙에 둔다.
+    const t = Math.tan(camera.fov * Math.PI / 360);
+    const ce = Math.max(0.2, Math.cos(view.phi));
+    for (let k = 0; k < 6; k++) {
+      const b = ndcBox(R);
+      const cy = (b.y0 + b.y1) / 2;
+      if (Math.abs(cy) < 0.001) break;
+      lift -= cy * R * t / ce;
+      R = fitRadius();
+    }
+    placeCamera(R * view.zoom);
     camera.updateProjectionMatrix();
     dirty = true;
   }
@@ -946,7 +974,8 @@
     const w = boardEl.clientWidth || 360;
     const h = boardEl.clientHeight || 360;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    camAspect = w / h;
+    camera.aspect = camAspect;
     camera.updateProjectionMatrix();
     applyCamera();
   }
