@@ -1365,16 +1365,16 @@
   }
 
   /* ── 카메라 ───────────────────────────────────────────────────────────── */
-  // 고도 = 90° − phi. 기본 3D·흑 시점은 49°로 살짝 눕혀 기물 입체감을 살린다.
-  const view = { theta: 0, phi: 0.715, zoom: 1 };
+  // 고도 = 90° − phi. 기본 3D·흑 시점은 60°로 눕혀, 8개 행이 화면에서 차지하는 깊이를 키운다(칸 터치 면적 ↑).
+  const view = { theta: 0, phi: 0.50, zoom: 1 };
   const VIEWS = {
-    '3d': { theta: 0, phi: 0.715, zoom: 1 },
+    '3d': { theta: 0, phi: 0.50, zoom: 1 },
     top: { theta: 0, phi: 0.10, zoom: 1 },
-    flip: { theta: Math.PI, phi: 0.715, zoom: 1 },
+    flip: { theta: Math.PI, phi: 0.50, zoom: 1 },
   };
 
-  // 캔버스 대비 보드 실루엣 채움 목표 (가로·세로)
-  const FIT_X = 0.966, FIT_Y = 0.958;
+  // 캔버스 대비 보드 실루엣 채움 목표 (가로·세로) — 좌우 여백을 거의 남기지 않는다.
+  const FIT_X = 0.99, FIT_Y = 0.985;
 
   // 실제로 보이는 실루엣만 맞춘다 — 보드 상판 네 모서리·바닥 테두리·기물 최상단.
   // (이전에는 보드 위 허공(y=1.16)의 가상 점이 가로 폭을 잡아먹어 보드가 작게 보였다.)
@@ -1548,7 +1548,7 @@
     const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
     const dist = Math.hypot(dx, dy);
     if (dist > gesture.moved) gesture.moved = dist;
-    if (gesture.moved > 8) gesture.drag = true;
+    if (gesture.moved > 12) gesture.drag = true;
     if (gesture.drag) {
       view.theta = gesture.theta - dx * 0.0085;
       view.phi = clamp(gesture.phi - dy * 0.0060, 0.08, 1.32);
@@ -1564,7 +1564,7 @@
     const moved = Math.max(gesture.moved, Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y));
     const wasDrag = gesture.drag;
     if (pointers.size === 0) gesture = null;
-    if (cancelled || wasDrag || moved > 8 || dt > 700) return;
+    if (cancelled || wasDrag || moved > 12 || dt > 1200) return;
     tapSquare(e.clientX, e.clientY);
   }
   boardEl.addEventListener('pointerup', e => endPointer(e, false));
