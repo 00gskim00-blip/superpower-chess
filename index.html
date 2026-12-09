@@ -220,7 +220,7 @@
   .cx .cxn b{font-size:11px; font-weight:900; color:#E6EAF4; letter-spacing:-.3px;}
   .cx .cxn i{font-style:normal; font-size:9px; color:#8b96ad; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 
-  .feed{flex:1 1 auto; min-height:56px; margin-bottom:2px; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end;
+  .feed{flex:1 1 auto; min-height:48px; margin-bottom:2px; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end;
     gap:2px; padding:7px 9px; font-size:10px; color:#606B82; line-height:1.45; letter-spacing:-.2px;
     background:#0b0d14; border:1px solid #1a1e29; border-radius:11px;}
   .feed div{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
@@ -281,6 +281,8 @@
 
   /* 세로가 조금 빠듯한 뷰포트에서는 기보를 한 줄로 접고 간격을 줄여 되돌리기·초능력 카드가 잘리지 않게 한다 */
   @media (max-height: 820px){
+    /* 3D 화면에서 보드가 위아래로 비워 두는 공간을 회수해 하단 독에 넘긴다(칸 크기는 그대로) */
+    body.has3d .board{aspect-ratio:1 / 0.88;}
     .feed{flex:0 0 24px; height:24px; min-height:0; padding:3px 9px; font-size:9.5px;}
     .feed.empty{display:none;}
     .dock{gap:5px; padding:5px 8px 6px;}
@@ -309,7 +311,7 @@
   #gl3d{position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none;
     z-index:0; border-radius:12px; opacity:0; transition:opacity .35s ease;}
   body.has3d #gl3d{opacity:1;}
-  body.has3d .board{background:transparent; touch-action:none; aspect-ratio:1 / 0.88;
+  body.has3d .board{background:transparent; touch-action:none;
     box-shadow:0 14px 40px rgba(0,0,0,.7), 0 0 0 1px #2c2745;}
   body.has3d .board .sq{background:transparent !important;}
   body.has3d .board .sq > *{display:none !important;}
