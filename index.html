@@ -83,7 +83,7 @@
 
   /* ───── 보드 ───── */
   .board-area{flex:0 0 auto; display:flex; justify-content:center; padding:5px 8px 3px;}
-  .board{position:relative; width:min(calc(100vw - 16px), calc(100dvh - 318px), 430px); aspect-ratio:1/1;
+  .board{position:relative; width:min(calc(100vw - 16px), calc(100dvh - 352px), 430px); aspect-ratio:1/1;
     display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr);
     border-radius:13px; overflow:hidden; box-shadow:0 12px 34px rgba(0,0,0,.62), 0 0 0 1px #2c2745;
     background:#3a3358; touch-action:manipulation;}
@@ -277,7 +277,7 @@
 
   @media (max-height: 730px){
     .feed{display:none;}
-    .board{width:min(calc(100vw - 16px), calc(100dvh - 334px), 430px);}
+    .board{width:min(calc(100vw - 16px), calc(100dvh - 368px), 430px);}
     .selcard{padding:6px; min-height:56px;}
     .sc-ico{width:38px; height:38px;}
     .sc-ico svg{width:29px; height:29px;}
@@ -293,6 +293,29 @@
     /* 작은 화면에서 조준(광선·성벽·앙파상) 중에는 초능력 그리드를 접어 하단 버튼이 잘리지 않게 한다 */
     .abgrid.hidetarget{display:none;}
   }
+  /* ───── 3D 보드 (Three.js) ───── */
+  #gl3d{position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none;
+    z-index:0; border-radius:12px; opacity:0; transition:opacity .35s ease;}
+  body.has3d #gl3d{opacity:1;}
+  body.has3d .board{background:transparent; touch-action:none;
+    box-shadow:0 14px 40px rgba(0,0,0,.7), 0 0 0 1px #2c2745;}
+  body.has3d .board .sq{background:transparent !important;}
+  body.has3d .board .sq > *{display:none !important;}
+  body.has3d .board #fx{display:none;}
+  body.has3d .board .fxpc{display:none;}
+
+  /* 시점 프리셋 */
+  .viewbar{flex:0 0 auto; height:34px; display:none; align-items:center; gap:5px; padding:0 8px 2px;}
+  body.has3d .viewbar{display:flex;}
+  .vb{height:26px; padding:0 9px; border-radius:999px; background:#1b2030; border:1px solid #2c3346;
+    color:#9fabc2; font-size:10.5px; font-weight:800; letter-spacing:-.2px; display:flex; align-items:center;
+    gap:3px; white-space:nowrap; transition:.15s;}
+  .vb.on{background:linear-gradient(180deg,#2b2350,#1e1a35); border-color:#6b5ce7; color:#D9D2FF;
+    box-shadow:0 0 12px rgba(107,92,231,.32);}
+  .vb:active{filter:brightness(1.18);}
+  .vbhint{margin-left:auto; font-size:9.5px; color:#5f6a80; font-weight:700; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis;}
+
   /* 토스트 */
   .toast{position:fixed; left:50%; bottom:calc(58px + env(safe-area-inset-bottom)); transform:translate(-50%,14px);
     background:rgba(24,20,44,.96); border:1px solid #4b3f85; color:#E6E0FF; font-size:11.5px; font-weight:800;
@@ -328,6 +351,13 @@
     <div class="board" id="board">
       <svg class="fx" id="fx" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
     </div>
+  </div>
+
+  <div class="viewbar" id="viewBar">
+    <button class="vb on" data-view="3d">📐 기본 3D</button>
+    <button class="vb" data-view="top">⬆️ 탑뷰</button>
+    <button class="vb" data-view="flip">🔄 흑 시점</button>
+    <span class="vbhint">드래그 회전 · 핀치 확대</span>
   </div>
 
   <div class="dock" id="dock">
@@ -1607,6 +1637,7 @@ function render(){
   /* 보드에 표시할 공격자: 내 킹을 노리는 적 + 선택한 내 기물을 노리는 적 */
   const atkSq = {};
   const addAtk = a => { if(!(a.sq in atkSq)) atkSq[a.sq] = a.kind; };
+  ui._atkSq = atkSq;
   if(tm) tm.atk.forEach(addAtk);
   if(ui.sel !== null && ui.selAtk) ui.selAtk.forEach(addAtk);
   const kW = findKing(S, 'w'), kB = findKing(S, 'b');
@@ -1645,8 +1676,10 @@ function render(){
   popSq.clear();
   MOTION.play(__plan);
   renderBanner();
+  if(window.CHESS3D) window.CHESS3D.sync();
 }
 function flash(sq){
+  if(window.CHESS3D) window.CHESS3D.flash(sq);
   const cell = cells[sq];
   if(!cell) return;
   const i = document.createElement('i');
@@ -1656,6 +1689,7 @@ function flash(sq){
 }
 function drawBeam(from, path){
   if(!path.length) return;
+  if(window.CHESS3D) window.CHESS3D.beam(from, path);
   const pts = [ [(from&7)+0.5, (from>>3)+0.5] ];
   for(const t of path) pts.push([(t&7)+0.5, (t>>3)+0.5]);
   const ns = 'http://www.w3.org/2000/svg';
@@ -1955,6 +1989,8 @@ function showResult(){
 
 /* ─────────── 이벤트 ─────────── */
 boardEl.addEventListener('click', e => {
+  /* 3D 모드에서는 chess3d.js 가 포인터 제스처로 탭을 처리한다 */
+  if(window.CHESS3D && window.CHESS3D.enabled) return;
   const cell = e.target.closest('.sq');
   if(!cell) return;
   onCellTap(+cell.dataset.sq);
@@ -2101,5 +2137,9 @@ window.CHESS = {
   attackersOf, kingThreats, mySide, threatLine, atkList, render, renderDock, selectPiece,
 };
 </script>
+
+<!-- 3D 입체 보드 (Three.js r160 + chess3d.js) — 로드 실패 시 기존 2D 보드로 동작 -->
+<script src="three.min.js"></script>
+<script src="chess3d.js"></script>
 </body>
 </html>
