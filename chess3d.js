@@ -20,6 +20,13 @@
   const REDUCE = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const TILE_TOP = 0.12;                 // 기물이 놓이는 바닥 높이
   const HALF = 4.7;                      // 테두리까지 포함한 보드 반폭
+  const IDLE_FPS = 20;                   // 대기 중 은은한 맥동/회전은 20fps 로 제한(발열·배터리 배려)
+
+  /* 발광 재질의 맥동 등록부 — 한 재질을 여러 기물이 공유하므로 저렴하다. */
+  const pulseMats = [];
+  function regPulse(mat, base, amp, sp, ph) {
+    pulseMats.push({ mat, base, amp, sp, ph: ph || 0 });
+  }
 
   /* ── 렌더러 ───────────────────────────────────────────────────────────── */
   const canvas = document.createElement('canvas');
@@ -39,7 +46,7 @@
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   if (T.SRGBColorSpace) renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 0.98;
 
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(40, 1, 0.1, 160);
@@ -50,10 +57,10 @@
     const c = document.createElement('canvas'); c.width = 256; c.height = 128;
     const g = c.getContext('2d');
     const grd = g.createLinearGradient(0, 0, 0, 128);
-    grd.addColorStop(0, '#2b2440');
-    grd.addColorStop(0.42, '#14121d');
-    grd.addColorStop(0.62, '#3b2c23');
-    grd.addColorStop(1, '#0b0910');
+    grd.addColorStop(0, '#2a2150');
+    grd.addColorStop(0.42, '#100c22');
+    grd.addColorStop(0.62, '#2b1a52');
+    grd.addColorStop(1, '#05040c');
     g.fillStyle = grd; g.fillRect(0, 0, 256, 128);
     const blob = (x, y, r, col, a) => {
       const rg = g.createRadialGradient(x, y, 0, x, y, r);
@@ -61,9 +68,9 @@
       g.globalAlpha = a; g.fillStyle = rg;
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.globalAlpha = 1;
     };
-    blob(74, 26, 48, '#fff2d2', 0.95);
-    blob(198, 40, 36, '#a9d4ff', 0.7);
-    blob(140, 100, 66, '#ffb066', 0.32);
+    blob(66, 24, 50, '#d8fbff', 0.95);
+    blob(200, 38, 40, '#b06cff', 0.78);
+    blob(128, 96, 70, '#ff5fa8', 0.26);
     const tex = new T.CanvasTexture(c);
     tex.mapping = T.EquirectangularReflectionMapping;
     if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
@@ -76,9 +83,9 @@
   })();
 
   /* ── 조명 ─────────────────────────────────────────────────────────────── */
-  scene.add(new T.HemisphereLight(0xc8d8ff, 0x150f1e, 0.75));
+  scene.add(new T.HemisphereLight(0x9fb6ff, 0x120c1e, 0.55));
 
-  const key = new T.DirectionalLight(0xfff2da, 2.1);
+  const key = new T.DirectionalLight(0xfff0dd, 1.60);
   key.position.set(5.5, 11, 7.5);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -90,93 +97,244 @@
   key.shadow.radius = 2.4;
   scene.add(key);
 
-  const rim = new T.DirectionalLight(0x7b8cff, 1.05);
+  const rim = new T.DirectionalLight(0x8b9cff, 1.25);
   rim.position.set(-7, 5.5, -6.5);
   scene.add(rim);
 
-  const fillLight = new T.PointLight(0xffd9a8, 22, 22, 2);
+  const fillLight = new T.PointLight(0xffd9a8, 10, 22, 2);
   fillLight.position.set(-2.5, 5.5, 3.5);
   scene.add(fillLight);
+
+  /* 아레나 뒤쪽의 보랏빛 기운 — 검은 기물의 윤곽을 살린다 */
+  const arcaneLight = new T.PointLight(0xa25cff, 13, 24, 2);
+  arcaneLight.position.set(0, 4.6, -3.4);
+  scene.add(arcaneLight);
 
   /* ── 절차적 텍스처 ────────────────────────────────────────────────────── */
   function prng(seed) { let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
 
-  function woodTex(base, dark, light, seed, rep) {
-    const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
-    const g = c.getContext('2d'), rnd = prng(seed);
-    g.fillStyle = base; g.fillRect(0, 0, N, N);
-    for (let i = 0; i < 82; i++) {
-      const y0 = rnd() * N, amp = 2 + rnd() * 8, th = 0.8 + rnd() * 2.4;
+  function makeCanvas(N) { const c = document.createElement('canvas'); c.width = c.height = N || 256; return c; }
+  function toTex(c, rep) {
+    const tex = new T.CanvasTexture(c);
+    if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    if (rep) { tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(rep[0], rep[1]); }
+    return tex;
+  }
+  /* 아케인 룬 글리프 — 짧은 선 몇 개로 새긴다 */
+  function glyph(g, x, y, s, col, lw) {
+    g.strokeStyle = col; g.lineWidth = lw || Math.max(1, s * 0.14);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath();
+    g.moveTo(x - s * 0.45, y - s * 0.40); g.lineTo(x + s * 0.10, y - s * 0.10);
+    g.lineTo(x - s * 0.20, y + s * 0.18); g.lineTo(x + s * 0.45, y + s * 0.42);
+    g.moveTo(x + s * 0.38, y - s * 0.36); g.lineTo(x - s * 0.05, y + s * 0.34);
+    g.stroke();
+  }
+
+  /* 흑요석 · 다크 메탈 — 외곽 프레임과 받침 */
+  function obsidianTex(seed, rep) {
+    const N = 256, c = makeCanvas(N), g = c.getContext('2d'), rnd = prng(seed);
+    const gd = g.createLinearGradient(0, 0, N, N);
+    gd.addColorStop(0, '#2a2552'); gd.addColorStop(0.45, '#1c1938'); gd.addColorStop(1, '#100d22');
+    g.fillStyle = gd; g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 46; i++) {
+      const x0 = rnd() * N, y0 = rnd() * N, len = 16 + rnd() * 76, a = rnd() * Math.PI * 2;
+      g.beginPath(); g.moveTo(x0, y0);
+      g.lineTo(x0 + Math.cos(a) * len, y0 + Math.sin(a) * len);
+      g.strokeStyle = rnd() > 0.55 ? 'rgba(126,92,230,.32)' : 'rgba(96,190,255,.22)';
+      g.globalAlpha = 0.08 + rnd() * 0.22; g.lineWidth = 0.6 + rnd() * 1.5; g.stroke();
+    }
+    for (let i = 0; i < 300; i++) {
+      g.globalAlpha = 0.04 + rnd() * 0.22;
+      g.fillStyle = rnd() > 0.5 ? '#d6ecff' : '#a689ff';
+      g.fillRect(rnd() * N, rnd() * N, 1.2, 1.2);
+    }
+    g.globalAlpha = 1;
+    const vg = g.createRadialGradient(N / 2, N / 2, N * 0.18, N / 2, N / 2, N * 0.8);
+    vg.addColorStop(0, 'rgba(130,100,230,.12)'); vg.addColorStop(1, 'rgba(0,0,0,.42)');
+    g.fillStyle = vg; g.fillRect(0, 0, N, N);
+    return toTex(c, rep);
+  }
+
+  /* 64칸 — 밝은 칸: 문스톤/크리스탈, 어두운 칸: 보이드 슬레이트 (variant 로 결을 달리한다) */
+  function tileTex(light, variant) {
+    const N = 256, c = makeCanvas(N), g = c.getContext('2d');
+    const rnd = prng((light ? 41 : 87) + variant * 137);
+    const gd = g.createLinearGradient(0, 0, N, N);
+    if (light) {
+      gd.addColorStop(0, '#A9B5D4'); gd.addColorStop(0.38, '#93A0C4');
+      gd.addColorStop(0.72, '#7F8CB2'); gd.addColorStop(1, '#707CA4');
+    } else {
+      gd.addColorStop(0, '#2E2856'); gd.addColorStop(0.44, '#221D42');
+      gd.addColorStop(0.76, '#191532'); gd.addColorStop(1, '#110E22');
+    }
+    g.fillStyle = gd; g.fillRect(0, 0, N, N);
+    /* 마력이 흐르는 결 */
+    for (let i = 0; i < 30; i++) {
+      const y0 = rnd() * N, amp = 3 + rnd() * 9, ph = rnd() * 6.28;
       g.beginPath();
-      g.strokeStyle = rnd() > 0.45 ? dark : light;
-      g.globalAlpha = 0.05 + rnd() * 0.11; g.lineWidth = th;
+      g.strokeStyle = light ? 'rgba(140,190,255,.85)' : 'rgba(140,100,255,.85)';
+      g.globalAlpha = light ? 0.05 + rnd() * 0.10 : 0.06 + rnd() * 0.12;
+      g.lineWidth = 0.6 + rnd() * 2.0;
       for (let x = 0; x <= N; x += 8) {
-        const y = y0 + Math.sin((x / N) * 6.283 * (1 + rnd() * 0.02) + i * 0.7) * amp;
+        const y = y0 + Math.sin((x / N) * 6.283 * (1.1 + rnd() * 0.02) + ph) * amp;
         if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
       }
       g.stroke();
     }
-    g.globalAlpha = 1;
-    const vg = g.createRadialGradient(N / 2, N / 2, N * 0.18, N / 2, N / 2, N * 0.78);
-    vg.addColorStop(0, 'rgba(255,255,255,.07)'); vg.addColorStop(1, 'rgba(0,0,0,.30)');
-    g.fillStyle = vg; g.fillRect(0, 0, N, N);
-    const tex = new T.CanvasTexture(c);
-    if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = T.RepeatWrapping;
-    if (rep) tex.repeat.set(rep[0], rep[1]);
-    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    return tex;
-  }
-
-  function tileTex(light) {
-    const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
-    const g = c.getContext('2d'), rnd = prng(light ? 41 : 87);
-    const gd = g.createLinearGradient(0, 0, N, N);
-    if (light) { gd.addColorStop(0, '#F6E9CD'); gd.addColorStop(0.5, '#EAD8B3'); gd.addColorStop(1, '#DDC9A2'); }
-    else { gd.addColorStop(0, '#4C3C33'); gd.addColorStop(0.5, '#3C302A'); gd.addColorStop(1, '#2F2621'); }
-    g.fillStyle = gd; g.fillRect(0, 0, N, N);
-    for (let i = 0; i < 34; i++) {
-      const y0 = rnd() * N, amp = 3 + rnd() * 10;
-      g.beginPath();
-      g.strokeStyle = light ? 'rgba(120,88,52,.30)' : 'rgba(20,10,6,.55)';
-      g.globalAlpha = 0.10 + rnd() * 0.16; g.lineWidth = 0.8 + rnd() * 1.8;
-      for (let x = 0; x <= N; x += 10) {
-        const y = y0 + Math.sin((x / N) * 6.283 * (1.4 + rnd() * 0.05) + i) * amp;
-        if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    if (light) {
+      /* 크리스탈 결정면 */
+      for (let i = 0; i < 6; i++) {
+        const x0 = rnd() * N, y0 = rnd() * N, a = rnd() * Math.PI, L = 40 + rnd() * 120;
+        g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + Math.cos(a) * L, y0 + Math.sin(a) * L);
+        g.strokeStyle = 'rgba(255,255,255,.9)'; g.globalAlpha = 0.06 + rnd() * 0.10;
+        g.lineWidth = 0.8 + rnd() * 1.2; g.stroke();
       }
-      g.stroke();
+      for (let i = 0; i < 60; i++) {
+        g.globalAlpha = 0.06 + rnd() * 0.18; g.fillStyle = '#ffffff';
+        g.fillRect(rnd() * N, rnd() * N, 1, 1);
+      }
+    } else {
+      /* 별빛 · 룬 각인 */
+      for (let i = 0; i < 90; i++) {
+        g.globalAlpha = 0.08 + rnd() * 0.5;
+        g.fillStyle = rnd() > 0.3 ? '#DFF3FF' : '#C7A8FF';
+        g.beginPath(); g.arc(rnd() * N, rnd() * N, 0.6 + rnd() * 1.5, 0, 7); g.fill();
+      }
+      for (let i = 0; i < 2; i++) {
+        g.globalAlpha = 0.10 + rnd() * 0.10;
+        glyph(g, 40 + rnd() * (N - 80), 40 + rnd() * (N - 80), 26 + rnd() * 18, 'rgba(160,120,255,.9)');
+      }
     }
     g.globalAlpha = 1;
     /* 베벨: 위·왼쪽 밝게, 아래·오른쪽 어둡게 */
     g.lineWidth = 7;
-    g.strokeStyle = light ? 'rgba(255,252,240,.75)' : 'rgba(255,235,205,.22)';
+    g.strokeStyle = light ? 'rgba(255,255,255,.85)' : 'rgba(150,215,255,.32)';
     g.beginPath(); g.moveTo(0, 4); g.lineTo(N, 4); g.moveTo(4, 0); g.lineTo(4, N); g.stroke();
-    g.strokeStyle = light ? 'rgba(126,96,62,.40)' : 'rgba(0,0,0,.55)';
+    g.strokeStyle = light ? 'rgba(96,112,156,.45)' : 'rgba(0,0,0,.62)';
     g.beginPath(); g.moveTo(0, N - 4); g.lineTo(N, N - 4); g.moveTo(N - 4, 0); g.lineTo(N - 4, N); g.stroke();
+    return toTex(c);
+  }
+
+  /* 테두리 위를 도는 룬 에너지 라인 */
+  function runeBandTex() {
+    const W = 256, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, W, H);
+    const lg = g.createLinearGradient(0, 0, 0, H);
+    lg.addColorStop(0, 'rgba(120,230,255,0)');
+    lg.addColorStop(0.5, 'rgba(196,250,255,.95)');
+    lg.addColorStop(1, 'rgba(120,230,255,0)');
+    g.fillStyle = lg; g.fillRect(0, H * 0.45, W, H * 0.10);
+    g.fillStyle = 'rgba(230,255,255,.92)';
+    for (let i = 0; i < 8; i++) g.fillRect(i * W / 8 + 6, H * 0.468, 11, H * 0.064);
+    g.strokeStyle = 'rgba(210,250,255,.75)'; g.lineWidth = 1.4; g.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const x = i * W / 8 + 24, y = H * 0.5;
+      g.beginPath(); g.moveTo(x - 5, y - 8); g.lineTo(x + 4, y); g.lineTo(x - 5, y + 8); g.stroke();
+    }
+    const tex = new T.CanvasTexture(c);
+    if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
+    tex.wrapS = T.RepeatWrapping; tex.repeat.set(20, 1);
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return tex;
+  }
+
+  /* 마법진 · 룬 원판 (보드 중앙·킹 후광·성벽 문양에 함께 쓴다) */
+  function magicCircleTex() {
+    const N = 512, c = makeCanvas(N), g = c.getContext('2d');
+    g.clearRect(0, 0, N, N);
+    const m = N / 2;
+    g.strokeStyle = 'rgba(130,238,255,.95)'; g.lineWidth = 2.6;
+    const ring = r => { g.beginPath(); g.arc(m, m, r, 0, 7); g.stroke(); };
+    ring(N * 0.470); ring(N * 0.442); ring(N * 0.330); ring(N * 0.152);
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const r0 = N * 0.442, r1 = i % 4 === 0 ? N * 0.484 : N * 0.461;
+      g.beginPath();
+      g.moveTo(m + Math.cos(a) * r0, m + Math.sin(a) * r0);
+      g.lineTo(m + Math.cos(a) * r1, m + Math.sin(a) * r1);
+      g.stroke();
+    }
+    g.lineWidth = 1.8;
+    for (let k = 0; k < 2; k++) {
+      const off = k * Math.PI / 4;
+      g.beginPath();
+      for (let i = 0; i <= 4; i++) {
+        const a = off + (i / 4) * Math.PI * 2, r = N * 0.330;
+        const x = m + Math.cos(a) * r, y = m + Math.sin(a) * r;
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      glyph(g, m + Math.cos(a) * N * 0.386, m + Math.sin(a) * N * 0.386, 19, 'rgba(170,246,255,.9)', 2);
+    }
     const tex = new T.CanvasTexture(c);
     if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     return tex;
   }
 
-  /* ── 보드 ─────────────────────────────────────────────────────────────── */
+  /* 둥근 발광(스프라이트) */
+  function radialGlowTex() {
+    const N = 128, c = makeCanvas(N), g = c.getContext('2d');
+    const rg = g.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2);
+    rg.addColorStop(0, 'rgba(255,255,255,.95)');
+    rg.addColorStop(0.25, 'rgba(190,240,255,.50)');
+    rg.addColorStop(0.60, 'rgba(120,180,255,.14)');
+    rg.addColorStop(1, 'rgba(80,120,255,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, N, N);
+    const tex = new T.CanvasTexture(c);
+    if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
+    return tex;
+  }
+
+  /* 성벽 방어막의 에너지 필름 */
+  function barrierTex() {
+    const W = 128, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const lg = g.createLinearGradient(0, H, 0, 0);
+    lg.addColorStop(0, 'rgba(120,235,255,.58)');
+    lg.addColorStop(0.55, 'rgba(90,160,255,.16)');
+    lg.addColorStop(1, 'rgba(80,120,255,0)');
+    g.fillStyle = lg; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(200,250,255,.35)'; g.lineWidth = 1;
+    for (let i = 0; i < 7; i++) {
+      const x = (i + 0.5) * W / 7;
+      g.beginPath(); g.moveTo(x, H); g.lineTo(x, H * 0.15); g.stroke();
+    }
+    const tex = new T.CanvasTexture(c);
+    if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
+    return tex;
+  }
+
+  const MAGIC_TEX = magicCircleTex();
+  const GLOW_SPRITE_TEX = radialGlowTex();
+  const BARRIER_TEX = barrierTex();
+
+  /* ── 보드 (아케인 아레나) ─────────────────────────────────────────────── */
   const boardRoot = new T.Group();
   scene.add(boardRoot);
 
   const frameMat = new T.MeshStandardMaterial({
-    map: woodTex('#4A3323', '#2A1A10', '#6B4A2E', 11),
-    color: 0xffffff, roughness: 0.62, metalness: 0.06, envMapIntensity: 0.8,
+    map: obsidianTex(11, [3, 3]), color: 0xc9c2ea, roughness: 0.38, metalness: 0.70, envMapIntensity: 1.35,
   });
-  frameMat.map.repeat.set(3, 3);
 
   const plateMat = new T.MeshStandardMaterial({
-    map: woodTex('#2A1D15', '#150C07', '#3D2A1B', 23),
-    roughness: 0.8, metalness: 0.04,
+    map: obsidianTex(23, [2, 2]), color: 0xa79fc8, roughness: 0.60, metalness: 0.55, envMapIntensity: 1.0,
   });
-  plateMat.map.repeat.set(2, 2);
 
-  const lightMat = new T.MeshStandardMaterial({ map: tileTex(true), roughness: 0.55, metalness: 0.05, envMapIntensity: 0.9 });
-  const darkMat = new T.MeshStandardMaterial({ map: tileTex(false), roughness: 0.52, metalness: 0.08, envMapIntensity: 0.9 });
+  /* 밝은 칸은 문스톤, 어두운 칸은 보이드 슬레이트 — 결 3가지를 섞어 반복감을 줄인다 */
+  const tileMats = light => [0, 1, 2].map(v => new T.MeshStandardMaterial({
+    map: tileTex(light, v),
+    roughness: light ? 0.44 : 0.46,
+    metalness: light ? 0.08 : 0.24,
+    envMapIntensity: light ? 0.55 : 0.75,
+  }));
+  const LIGHT_MATS = tileMats(true), DARK_MATS = tileMats(false);
 
   const box = (w, h, d, mat, x, y, z) => {
     const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
@@ -186,26 +344,20 @@
     return m;
   };
 
-  /* 바닥 판 + 테두리 */
+  /* 바닥 판 + 테두리 (짙은 흑요석) */
   box(9.44, 0.20, 9.44, plateMat, 0, -0.34, 0);           // 밑판
   box(8.02, 0.30, 8.02, plateMat, 0, -0.15, 0);           // 칸 받침(홈)
   box(9.44, 0.46, 0.72, frameMat, 0, -0.07, -4.36);       // 위 테두리
   box(9.44, 0.46, 0.72, frameMat, 0, -0.07, 4.36);        // 아래 테두리
   box(0.72, 0.46, 8.02, frameMat, -4.36, -0.07, 0);       // 왼 테두리
   box(0.72, 0.46, 8.02, frameMat, 4.36, -0.07, 0);        // 오른 테두리
-  /* 테두리 모서리 장식 */
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const c = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 0.06, 18), new T.MeshStandardMaterial({ color: 0xC79A3E, metalness: 0.92, roughness: 0.3 }));
-    c.position.set(sx * 4.36, 0.17, sz * 4.36);
-    boardRoot.add(c);
-  }
 
   /* 64칸 */
   const tiles = [];
   const tileGeo = new T.BoxGeometry(0.965, 0.12, 0.965);
   for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
     const light = ((r + c) & 1) === 0;
-    const m = new T.Mesh(tileGeo, light ? lightMat : darkMat);
+    const m = new T.Mesh(tileGeo, (light ? LIGHT_MATS : DARK_MATS)[(r * 5 + c * 3) % 3]);
     m.position.set(c - 3.5, 0.06, r - 3.5);
     m.receiveShadow = true;
     m.userData.sq = r * 8 + c;
@@ -213,51 +365,187 @@
     tiles.push(m);
   }
 
+  /* 테두리를 따라 흐르는 룬 에너지 라인 (시안 · 바이올렛 교차) */
+  (function frameRunes() {
+    const geo = new T.PlaneGeometry(8.9, 0.115);
+    const mk = (col, op) => new T.MeshBasicMaterial({
+      map: runeBandTex(), color: col, transparent: true, opacity: op,
+      blending: T.AdditiveBlending, depthWrite: false,
+    });
+    const cyan = mk(0x9fefff, 0.85), violet = mk(0xc79cff, 0.80);
+    const bands = [
+      [0, 4.598, 0, cyan], [0, -4.598, 0, violet],
+      [-4.598, 0, Math.PI / 2, violet], [4.598, 0, Math.PI / 2, cyan],
+    ];
+    for (const [x, z, rz, mat] of bands) {
+      const m = new T.Mesh(geo, mat);
+      m.rotation.set(-Math.PI / 2, 0, rz);
+      m.position.set(x, 0.1615, z);
+      m.renderOrder = 1;
+      boardRoot.add(m);
+    }
+    /* 안쪽 테두리 윤곽선 */
+    const inner = new T.MeshBasicMaterial({ color: 0x4de8ff, transparent: true, opacity: 0.32, blending: T.AdditiveBlending, depthWrite: false });
+    const innerGeoX = new T.BoxGeometry(7.98, 0.012, 0.028);
+    const innerGeoZ = new T.BoxGeometry(0.028, 0.012, 7.98);
+    for (const s of [-1, 1]) {
+      const a = new T.Mesh(innerGeoX, inner); a.position.set(0, 0.162, s * 4.0); boardRoot.add(a);
+      const b = new T.Mesh(innerGeoZ, inner); b.position.set(s * 4.0, 0.162, 0); boardRoot.add(b);
+    }
+  })();
+
+  /* 네 모서리의 마나 크리스탈 */
+  (function manaCrystals() {
+    const mountMat = new T.MeshStandardMaterial({ color: 0x1a1733, roughness: 0.34, metalness: 0.9, envMapIntensity: 1.2 });
+    const shardGeo = new T.OctahedronGeometry(0.075, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const grp = new T.Group();
+      grp.position.set(sx * 4.40, 0.16, sz * 4.40);
+      const mount = new T.Mesh(new T.CylinderGeometry(0.17, 0.20, 0.07, 6), mountMat);
+      mount.position.y = 0.035; mount.castShadow = true; mount.receiveShadow = true;
+      grp.add(mount);
+      const rnd = prng(sx * 7 + sz * 13 + 5);
+      const cols = [0x5fe9ff, 0xb46bff];
+      for (let i = 0; i < 3; i++) {
+        const h = 0.16 + rnd() * 0.20;
+        const mat = new T.MeshPhysicalMaterial({
+          color: 0x0f2233, emissive: cols[i % 2], emissiveIntensity: 2.0,
+          roughness: 0.08, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.5,
+        });
+        regPulse(mat, 2.0, 0.22, 1.3 + i * 0.35, rnd() * 6.28);
+        const shard = new T.Mesh(shardGeo, mat);
+        shard.scale.set(0.62 + rnd() * 0.35, h / 0.15, 0.62 + rnd() * 0.35);
+        const a = rnd() * Math.PI * 2, rr = 0.06 + rnd() * 0.06;
+        shard.position.set(Math.cos(a) * rr, 0.07 + h * 0.5, Math.sin(a) * rr);
+        shard.rotation.set((rnd() - 0.5) * 0.5, rnd() * Math.PI, (rnd() - 0.5) * 0.5);
+        shard.castShadow = false;
+        shard.userData.noPick = true;
+        grp.add(shard);
+      }
+      const glow = new T.Sprite(new T.SpriteMaterial({
+        map: GLOW_SPRITE_TEX, color: 0x9fe8ff, transparent: true, opacity: 0.5,
+        blending: T.AdditiveBlending, depthWrite: false,
+      }));
+      glow.scale.set(0.92, 0.92, 1);
+      glow.position.y = 0.27;
+      glow.renderOrder = 5;
+      grp.add(glow);
+      boardRoot.add(grp);
+    }
+  })();
+
+  /* 칸 경계 아레나 격자 · 중앙 마법진 (눈이 피로하지 않게 절제) */
+  (function arenaFloor() {
+    const pts = [];
+    for (let i = 1; i < 8; i++) {
+      const v = i - 4;
+      pts.push(-4, 0.1215, v, 4, 0.1215, v);
+      pts.push(v, 0.1215, -4, v, 0.1215, 4);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
+    const lines = new T.LineSegments(geo, new T.LineBasicMaterial({
+      color: 0x5fd8ff, transparent: true, opacity: 0.09, blending: T.AdditiveBlending, depthWrite: false,
+    }));
+    lines.renderOrder = 1;
+    boardRoot.add(lines);
+
+    const circle = new T.Mesh(new T.PlaneGeometry(4.6, 4.6), new T.MeshBasicMaterial({
+      map: MAGIC_TEX, color: 0x4fb8ff, transparent: true, opacity: 0.08,
+      blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
+    }));
+    circle.rotation.x = -Math.PI / 2;
+    circle.position.y = 0.1218;
+    circle.renderOrder = 1;
+    boardRoot.add(circle);
+  })();
+
   /* ── 좌표 라벨 (A~H · 1~8) ──────────────────────────────────────────── */
   (function labels() {
     const texCache = new Map();
-    const mk = txt => {
-      if (texCache.has(txt)) return texCache.get(txt);
+    const mk = (txt, col, glow) => {
+      const key = txt + col;
+      if (texCache.has(key)) return texCache.get(key);
       const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
       const g = c.getContext('2d');
       g.clearRect(0, 0, N, N);
       g.font = '700 ' + Math.round(N * 0.62) + 'px Georgia, "Times New Roman", serif';
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = '#F0D9A6';
-      g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 6;
+      g.shadowColor = glow; g.shadowBlur = 12;
+      g.fillStyle = col;
       g.fillText(txt, N / 2, N / 2 + 4);
+      g.shadowBlur = 0;
       const t = new T.CanvasTexture(c);
       if (T.SRGBColorSpace) t.colorSpace = T.SRGBColorSpace;
-      texCache.set(txt, t);
+      texCache.set(key, t);
       return t;
     };
-    const mkMat = t => new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: T.DoubleSide, opacity: 0.92 });
+    const mkMat = t => new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: T.DoubleSide, opacity: 0.95 });
     const matCache = new Map();
-    const matOf = txt => { if (!matCache.has(txt)) matCache.set(txt, mkMat(mk(txt))); return matCache.get(txt); };
+    const matOf = (txt, col, glow) => {
+      const key = txt + col;
+      if (!matCache.has(key)) matCache.set(key, mkMat(mk(txt, col, glow)));
+      return matCache.get(key);
+    };
     const geo = new T.PlaneGeometry(0.40, 0.40);
     const files = 'ABCDEFGH';
+    const GOLD = '#F3DDA6', CYAN = '#A6ECFF';
     for (let i = 0; i < 8; i++) {
       const x = i - 3.5;
       const f = files[i];
-      const a = new T.Mesh(geo, matOf(f));
+      const a = new T.Mesh(geo, matOf(f, GOLD, 'rgba(255,210,120,.85)'));
       a.rotation.set(-Math.PI / 2, 0, 0); a.position.set(x, 0.169, 4.34); boardRoot.add(a);
-      const b = new T.Mesh(geo, matOf(f));
+      const b = new T.Mesh(geo, matOf(f, GOLD, 'rgba(255,210,120,.85)'));
       b.rotation.set(-Math.PI / 2, 0, Math.PI); b.position.set(x, 0.169, -4.34); boardRoot.add(b);
       const n = String(8 - i);
-      const cw = new T.Mesh(geo, matOf(n));
+      const cw = new T.Mesh(geo, matOf(n, CYAN, 'rgba(90,220,255,.9)'));
       cw.rotation.set(-Math.PI / 2, 0, Math.PI / 2); cw.position.set(-4.34, 0.169, x); boardRoot.add(cw);
-      const ce = new T.Mesh(geo, matOf(n));
+      const ce = new T.Mesh(geo, matOf(n, CYAN, 'rgba(90,220,255,.9)'));
       ce.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); ce.position.set(4.34, 0.169, x); boardRoot.add(ce);
     }
   })();
 
-  /* ── 기물 재질 ────────────────────────────────────────────────────────── */
+  /* ── 기물 재질 (백: 아스트랄 / 흑: 보이드) ─────────────────────────────── */
+  function pieceGlowMat(color, emissive, inten, speed, phase) {
+    const m = new T.MeshStandardMaterial({
+      color, emissive, emissiveIntensity: inten, roughness: 0.22, metalness: 0.0, envMapIntensity: 0.9,
+    });
+    regPulse(m, inten, 0.16, speed || 1.45, phase || 0);
+    return m;
+  }
+  const GLOW = {
+    w1: pieceGlowMat(0x0A2833, 0x00D5FF, 0.95, 1.45, 0.0),   // 아스트랄 시안
+    w2: pieceGlowMat(0x2A2010, 0xFFB020, 0.75, 1.15, 1.9),   // 아스트랄 골드
+    b1: pieceGlowMat(0x2A0A18, 0xFF0060, 1.00, 1.60, 3.0),   // 보이드 마젠타
+    b2: pieceGlowMat(0x1E0A2A, 0xA020E8, 0.90, 1.25, 4.4),   // 보이드 바이올렛
+  };
+  const CRYSTAL = {
+    w: new T.MeshPhysicalMaterial({
+      color: 0x1D4C57, emissive: 0x35DFFF, emissiveIntensity: 1.3, roughness: 0.06,
+      metalness: 0.10, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.5,
+    }),
+    b: new T.MeshPhysicalMaterial({
+      color: 0x40204F, emissive: 0xC030FF, emissiveIntensity: 1.5, roughness: 0.06,
+      metalness: 0.10, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.5,
+    }),
+  };
+  regPulse(CRYSTAL.w, 1.3, 0.20, 1.10, 0.4);
+  regPulse(CRYSTAL.b, 1.5, 0.20, 1.22, 2.1);
+
   const MAT = {
-    ivory: new T.MeshPhysicalMaterial({ color: 0xFAF0DC, roughness: 0.38, metalness: 0.08, clearcoat: 0.60, clearcoatRoughness: 0.30, envMapIntensity: 1.05 }),
-    ebony: new T.MeshPhysicalMaterial({ color: 0x453B5C, roughness: 0.40, metalness: 0.30, clearcoat: 0.70, clearcoatRoughness: 0.26, envMapIntensity: 1.15 }),
-    gold: new T.MeshStandardMaterial({ color: 0xD9A72E, roughness: 0.26, metalness: 0.95, envMapIntensity: 1.1 }),
-    silver: new T.MeshStandardMaterial({ color: 0xA6B9D6, roughness: 0.22, metalness: 0.95, envMapIntensity: 1.1 }),
-    eye: new T.MeshStandardMaterial({ color: 0x171019, roughness: 0.5, metalness: 0.1 }),
+    ivory: new T.MeshPhysicalMaterial({
+      color: 0xEDF1FF, roughness: 0.28, metalness: 0.16, clearcoat: 0.85, clearcoatRoughness: 0.18,
+      envMapIntensity: 1.35, iridescence: 0.35, iridescenceIOR: 1.35,
+      sheen: 0.35, sheenColor: 0xBFE9FF, emissive: 0x0B2430, emissiveIntensity: 0.35,
+    }),
+    ebony: new T.MeshPhysicalMaterial({
+      color: 0x1B1836, roughness: 0.32, metalness: 0.60, clearcoat: 0.90, clearcoatRoughness: 0.16,
+      envMapIntensity: 1.55, iridescence: 0.40, iridescenceIOR: 1.40,
+      sheen: 0.30, sheenColor: 0xC48CFF, emissive: 0x2B0A26, emissiveIntensity: 0.60,
+    }),
+    gold: new T.MeshStandardMaterial({ color: 0xD9A72E, roughness: 0.24, metalness: 0.96, envMapIntensity: 1.2 }),
+    silver: new T.MeshStandardMaterial({ color: 0xC3D2F0, roughness: 0.20, metalness: 0.96, envMapIntensity: 1.2 }),
+    eye: new T.MeshStandardMaterial({ color: 0x0A0812, roughness: 0.45, metalness: 0.2 }),
   };
 
   const PIECE_H = { p: 0.84, r: 0.88, n: 1.10, b: 1.23, q: 1.34, k: 1.50 };
@@ -278,24 +566,98 @@
     m.castShadow = true; m.receiveShadow = true;
     return m;
   }
+  /* 꾸밈용 발광 부품 — 그림자·탭 판정에서 제외해 기물 히트박스를 그대로 둔다 */
+  function glowOnly(o) {
+    o.castShadow = false; o.receiveShadow = false;
+    o.userData.noShadow = true; o.userData.noPick = true;
+    return o;
+  }
+  function spinGroup(o, axis, speed) {
+    o.userData.spinAxis = axis || 'y';
+    o.userData.spinSpeed = speed || 0.4;
+    o.userData.noPick = true;
+    return o;
+  }
 
-  /* 기물 한 벌 제작 (그룹) */
+  /* 틱이 달린 룬 링 — 링과 틱을 함께 돌리면 회전이 눈에 보인다 */
+  function runeRing(radius, tube, mat, y, tickCount, tickSize) {
+    const grp = new T.Group();
+    grp.position.y = y;
+    const t = new T.Mesh(new T.TorusGeometry(radius, tube, 8, 44), mat);
+    t.rotation.x = Math.PI / 2;
+    grp.add(glowOnly(t));
+    const n = tickCount || 0;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const b = new T.Mesh(new T.BoxGeometry(0.013, 0.013, tickSize || 0.05), mat);
+      b.position.set(Math.sin(a) * radius, 0, Math.cos(a) * radius);
+      b.rotation.y = a;
+      grp.add(glowOnly(b));
+    }
+    grp.userData.noShadow = true; grp.userData.noPick = true;
+    return grp;
+  }
+
+  let _shieldGeo = null;
+  function shieldGeo() {
+    if (_shieldGeo) return _shieldGeo;
+    const s = new T.Shape();
+    s.moveTo(0, 0.085); s.lineTo(0.062, 0.05); s.lineTo(0.062, -0.02);
+    s.quadraticCurveTo(0.062, -0.07, 0, -0.10);
+    s.quadraticCurveTo(-0.062, -0.07, -0.062, -0.02);
+    s.lineTo(-0.062, 0.05); s.closePath();
+    _shieldGeo = new T.ExtrudeGeometry(s, {
+      depth: 0.014, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelSegments: 1, curveSegments: 8,
+    });
+    return _shieldGeo;
+  }
+  let _bladeGeo = null;
+  function bladeGeo() {
+    if (_bladeGeo) return _bladeGeo;
+    const s = new T.Shape();
+    s.moveTo(0, 0); s.lineTo(0.058, 0.10); s.lineTo(0.105, 0.34);
+    s.lineTo(0.028, 0.30); s.lineTo(-0.022, 0.06); s.closePath();
+    _bladeGeo = new T.ExtrudeGeometry(s, { depth: 0.013, bevelEnabled: false, curveSegments: 4 });
+    return _bladeGeo;
+  }
+
+  /* 기물 한 벌 제작 (그룹) — 체스말 실루엣은 유지하고 초능력을 형상화한다 */
   function buildPiece(type, side) {
-    const body = side === 'w' ? MAT.ivory : MAT.ebony;
-    const acc = side === 'w' ? MAT.gold : MAT.silver;
+    const white = side === 'w';
+    const body = white ? MAT.ivory : MAT.ebony;
+    const acc = white ? MAT.gold : MAT.silver;
+    const core = white ? GLOW.w1 : GLOW.b1;      // 주 발광 (시안 / 마젠타)
+    const sub = white ? GLOW.w2 : GLOW.b2;       // 보조 발광 (골드 / 바이올렛)
+    const crystal = white ? CRYSTAL.w : CRYSTAL.b;
     const outer = new T.Group();
     const g = new T.Group();
     g.scale.copy(PIECE_SCALE);
     outer.add(g);
 
+    /* 진영 오라 — 어두운 칸에서도 백/흑이 즉시 구분된다 */
+    g.add(runeRing(0.286, 0.0085, core, 0.03, 8, 0.030));
+
     if (type === 'p') {
+      /* ⚡ 앙파상 강제 — 목의 전류 링과 정수리 전격 코어 */
       g.add(mesh(latheGeo([[0, 0], [0.235, 0], [0.243, 0.026], [0.222, 0.052], [0.178, 0.082], [0.138, 0.125],
         [0.118, 0.19], [0.118, 0.245], [0.148, 0.278], [0.166, 0.298], [0.108, 0.322], [0.104, 0.338]]), body));
       g.add(torus(0.136, 0.016, acc, 0.352));
       g.add(mesh(new T.SphereGeometry(0.132, 28, 22), body, 0, 0.472, 0));
+      g.add(runeRing(0.121, 0.013, core, 0.408, 6, 0.026));
+      const bolt = new T.Mesh(new T.OctahedronGeometry(0.062, 0), core);
+      bolt.scale.set(0.85, 1.5, 0.85);
+      bolt.position.y = 0.622;
+      g.add(glowOnly(bolt));
+      for (const sx of [-1, 1]) {
+        const arc = new T.Mesh(new T.BoxGeometry(0.012, 0.062, 0.012), sub);
+        arc.position.set(sx * 0.045, 0.668, 0);
+        arc.rotation.z = sx * 0.55;
+        g.add(glowOnly(arc));
+      }
     }
 
     if (type === 'r') {
+      /* 🧱 성벽 — 흉벽 사이의 수호 코어 기둥 + 에너지 방패 엠블럼 */
       g.add(mesh(latheGeo([[0, 0], [0.255, 0], [0.263, 0.03], [0.238, 0.06], [0.206, 0.095], [0.197, 0.16],
         [0.192, 0.34], [0.205, 0.378], [0.231, 0.408], [0.232, 0.452]]), body));
       g.add(torus(0.243, 0.017, acc, 0.452));
@@ -305,9 +667,26 @@
         g.add(mesh(new T.BoxGeometry(0.082, 0.085, 0.075), body,
           Math.sin(a) * 0.185, 0.598, Math.cos(a) * 0.185));
       }
+      const pillar = new T.Mesh(new T.CylinderGeometry(0.062, 0.086, 0.21, 14), core);
+      pillar.position.y = 0.632;
+      g.add(glowOnly(pillar));
+      const apex = new T.Mesh(new T.OctahedronGeometry(0.056, 0), crystal);
+      apex.scale.set(1, 1.35, 1);
+      apex.position.y = 0.762;
+      g.add(glowOnly(apex));
+      g.add(runeRing(0.206, 0.008, sub, 0.666, 12, 0.024));
+      const sGeo = shieldGeo();
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const em = new T.Mesh(sGeo, core);
+        em.position.set(Math.sin(a) * 0.214, 0.315, Math.cos(a) * 0.214);
+        em.rotation.y = a;
+        g.add(glowOnly(em));
+      }
     }
 
     if (type === 'n') {
+      /* 🗡️ 암살 — 빛나는 바이저 눈빛과 갈기의 에너지 블레이드 */
       g.add(mesh(latheGeo([[0, 0], [0.25, 0], [0.258, 0.03], [0.232, 0.06], [0.202, 0.09], [0.19, 0.12], [0.186, 0.165]]), body));
       g.add(torus(0.181, 0.015, acc, 0.166));
       const s = new T.Shape();
@@ -326,29 +705,57 @@
       geo.translate(0, 0, -0.10);
       const head = mesh(geo, body, 0, 0.158, 0);
       /* 말 머리는 옆모습이 보이도록 좌우를 향한다 (백=오른쪽, 흑=왼쪽) */
-      head.rotation.y = side === 'w' ? 0 : Math.PI;
+      head.rotation.y = white ? 0 : Math.PI;
       for (const sz of [0.104, -0.104]) {
         head.add(mesh(new T.SphereGeometry(0.020, 10, 8), MAT.eye, 0.208, 0.448, sz));
       }
+      /* 바이저 — 눈 위를 가로지르는 발광 슬릿 */
+      const visor = new T.Mesh(new T.BoxGeometry(0.024, 0.034, 0.19), core);
+      visor.position.set(0.262, 0.455, 0);
+      visor.rotation.z = -0.12;
+      head.add(glowOnly(visor));
       g.add(head);
       /* 갈기 */
       const mane = mesh(new T.BoxGeometry(0.045, 0.30, 0.155), body, -0.105, 0.33, 0);
       mane.rotation.z = 0.22;
       g.add(mane);
+      /* 양옆으로 뻗은 에너지 단검 날 */
+      const bGeo = bladeGeo();
+      for (const sz of [-1, 1]) {
+        const bl = new T.Mesh(bGeo, core);
+        bl.position.set(-0.145, 0.30, sz * 0.132);
+        bl.rotation.set(0, sz * 0.12, 0.62);
+        g.add(glowOnly(bl));
+        const bl2 = new T.Mesh(bGeo, sub);
+        bl2.scale.setScalar(0.62);
+        bl2.position.set(-0.162, 0.235, sz * 0.132);
+        bl2.rotation.set(0, sz * 0.12, 0.76);
+        g.add(glowOnly(bl2));
+      }
     }
 
     if (type === 'b') {
+      /* 🔆 광선 — 프리즘 다이아몬드 크리스탈과 마력 렌즈 고리 */
       g.add(mesh(latheGeo([[0, 0], [0.24, 0], [0.248, 0.03], [0.222, 0.058], [0.178, 0.095], [0.142, 0.15],
         [0.122, 0.24], [0.113, 0.36], [0.12, 0.44], [0.152, 0.49], [0.178, 0.515], [0.108, 0.545], [0.098, 0.566]]), body));
       g.add(torus(0.104, 0.016, acc, 0.556));
       g.add(mesh(latheGeo([[0.03, 0.552], [0.128, 0.598], [0.146, 0.676], [0.132, 0.762], [0.096, 0.836], [0.048, 0.888], [0.0, 0.906]]), body));
-      g.add(mesh(new T.SphereGeometry(0.048, 18, 14), acc, 0, 0.930, 0));
-      const slit = mesh(new T.BoxGeometry(0.020, 0.13, 0.19), MAT.eye, 0.048, 0.762, 0);
-      slit.rotation.set(0, 0, -0.60);
-      g.add(slit);
+      const prism = new T.Mesh(new T.OctahedronGeometry(0.092, 0), crystal);
+      prism.scale.set(0.92, 1.6, 0.92);
+      prism.position.y = 0.985;
+      g.add(glowOnly(prism));
+      const lens = runeRing(0.165, 0.010, core, 0.902, 8, 0.042);
+      lens.rotation.set(1.18, 0, 0.22);
+      g.add(spinGroup(lens, 'y', 0.55));
+      /* 승려 모자의 빛줄기 슬릿 */
+      const slit = new T.Mesh(new T.BoxGeometry(0.018, 0.125, 0.185), core);
+      slit.position.set(0.062, 0.762, 0);
+      slit.rotation.z = -0.62;
+      g.add(glowOnly(slit));
     }
 
     if (type === 'q') {
+      /* 💥 돌파 — 다단 왕관 위의 부유하는 아케인 헤일로 */
       g.add(mesh(latheGeo([[0, 0], [0.262, 0], [0.270, 0.032], [0.242, 0.062], [0.196, 0.10], [0.158, 0.16],
         [0.140, 0.26], [0.128, 0.42], [0.134, 0.53], [0.168, 0.58], [0.212, 0.605], [0.148, 0.63], [0.126, 0.655]]), body));
       g.add(torus(0.132, 0.016, acc, 0.648));
@@ -358,18 +765,58 @@
         const px = Math.sin(a) * 0.212, pz = Math.cos(a) * 0.212;
         g.add(mesh(new T.ConeGeometry(0.036, 0.10, 12), body, px, 0.928, pz));
         g.add(mesh(new T.SphereGeometry(0.026, 12, 10), acc, Math.sin(a) * 0.206, 0.808, Math.cos(a) * 0.206));
+        const tip = new T.Mesh(new T.OctahedronGeometry(0.020, 0), i % 2 ? sub : core);
+        tip.position.set(px, 0.986, pz);
+        g.add(glowOnly(tip));
       }
-      g.add(mesh(new T.SphereGeometry(0.050, 18, 14), acc, 0, 0.906, 0));
+      const gem = new T.Mesh(new T.OctahedronGeometry(0.070, 0), crystal);
+      gem.scale.set(1, 1.5, 1);
+      gem.position.y = 0.918;
+      g.add(glowOnly(gem));
+      const halo = runeRing(0.240, 0.011, core, 0.970, 10, 0.048);
+      halo.rotation.x = 0.50;
+      g.add(spinGroup(halo, 'y', 0.55));
+      const halo2 = runeRing(0.180, 0.008, sub, 0.944, 0, 0);
+      halo2.rotation.x = -0.42;
+      g.add(spinGroup(halo2, 'y', -0.85));
     }
 
     if (type === 'k') {
-      /* 가장 높고 묵직한 기둥 + 왕관 십자가 */
+      /* 🎭 허수아비/결계 — 위엄 있는 왕관 + 머리 뒤 마법진 후광 */
       g.add(mesh(latheGeo([[0, 0], [0.268, 0], [0.276, 0.034], [0.248, 0.066], [0.20, 0.108], [0.165, 0.17],
         [0.148, 0.27], [0.136, 0.46], [0.142, 0.60], [0.176, 0.655], [0.218, 0.678], [0.152, 0.70], [0.132, 0.726]]), body));
       g.add(torus(0.138, 0.017, acc, 0.716));
       g.add(mesh(latheGeo([[0.132, 0.722], [0.198, 0.766], [0.212, 0.826], [0.186, 0.863], [0.108, 0.886], [0.0, 0.896]]), body));
       g.add(mesh(new T.BoxGeometry(0.052, 0.195, 0.052), acc, 0, 0.995, 0));
       g.add(mesh(new T.BoxGeometry(0.155, 0.050, 0.050), acc, 0, 1.010, 0));
+      /* 왕관 정점의 크리스탈 */
+      const apex = new T.Mesh(new T.OctahedronGeometry(0.048, 0), crystal);
+      apex.scale.set(1, 1.25, 1);
+      apex.position.y = 1.030;
+      g.add(glowOnly(apex));
+      /* 결계 후광 — 룬 원판이 머리 뒤에서 천천히 돈다 */
+      const halo = new T.Group();
+      halo.position.set(0, 0.858, -0.045);
+      const discMat = new T.MeshBasicMaterial({
+        map: MAGIC_TEX, color: white ? 0x8FE6FF : 0xD9A6FF, transparent: true, opacity: 0.46,
+        blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
+      });
+      const disc = new T.Mesh(new T.CircleGeometry(0.278, 48), discMat);
+      disc.userData.noShadow = true; disc.userData.noPick = true; disc.castShadow = false; disc.renderOrder = 4;
+      halo.add(disc);
+      const hRing = new T.Mesh(new T.TorusGeometry(0.278, 0.011, 8, 48), core);
+      hRing.userData.noShadow = true; hRing.userData.noPick = true; hRing.castShadow = false;
+      halo.add(hRing);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const tick = new T.Mesh(new T.BoxGeometry(0.016, 0.016, 0.055), sub);
+        tick.position.set(Math.sin(a) * 0.278, Math.cos(a) * 0.278, 0);
+        tick.rotation.z = -a;
+        tick.userData.noShadow = true; tick.userData.noPick = true; tick.castShadow = false;
+        halo.add(tick);
+      }
+      halo.rotation.x = -0.86;
+      g.add(spinGroup(halo, 'z', 0.32));
     }
 
     return outer;
@@ -386,11 +833,18 @@
   function addPiece(id, p, sq, fromSq) {
     const grp = protoFor(p.t, p.c).clone(true);
     grp.userData.pid = id;
-    grp.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    grp.traverse(o => {
+      if (o.isMesh) {
+        o.receiveShadow = true;
+        if (!(o.userData && (o.userData.noShadow || o.userData.noPick))) o.castShadow = true;
+      }
+    });
     const pos = sqPos(sq);
     grp.position.set(pos.x, TILE_TOP, pos.z);
     scene.add(grp);
-    const rec = { grp, t: p.t, c: p.c, sq };
+    const spins = [];
+    grp.traverse(o => { if (o.userData && o.userData.spinSpeed) spins.push(o); });
+    const rec = { grp, t: p.t, c: p.c, sq, spins };
     pieces.set(id, rec);
     if (fromSq != null && fromSq !== sq) animMove(rec, fromSq, sq, p.t === 'n', false);
     else if (fromSq != null) popIn(grp);
@@ -672,12 +1126,22 @@
     return sp;
   }
 
-  /* 성벽 */
+  /* 성벽 — 룬 에너지가 감도는 아케인 방벽 */
   const wallRoot = new T.Group();
   scene.add(wallRoot);
   const walls = new Map();
-  const brickMat = new T.MeshStandardMaterial({ color: 0x8C8496, roughness: 0.88, metalness: 0.05 });
-  const brickMat2 = new T.MeshStandardMaterial({ color: 0x6E667C, roughness: 0.92, metalness: 0.04 });
+  const brickMat = new T.MeshStandardMaterial({ color: 0x3A3363, roughness: 0.56, metalness: 0.40, envMapIntensity: 1.25 });
+  const brickMat2 = new T.MeshStandardMaterial({ color: 0x2A2450, roughness: 0.64, metalness: 0.36, envMapIntensity: 1.15 });
+  const wallSeamMat = new T.MeshStandardMaterial({ color: 0x0A2030, emissive: 0x2FD8FF, emissiveIntensity: 1.0, roughness: 0.30, metalness: 0.20 });
+  regPulse(wallSeamMat, 1.0, 0.18, 1.30, 0.6);
+  const wallRuneMat = new T.MeshBasicMaterial({
+    map: MAGIC_TEX, color: 0xA98CFF, transparent: true, opacity: 0.40,
+    blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
+  });
+  const wallFilmMat = new T.MeshBasicMaterial({
+    map: BARRIER_TEX, color: 0x5FD0FF, transparent: true, opacity: 0.18,
+    blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
+  });
 
   function makeWall(ttl) {
     const g = new T.Group();
@@ -691,6 +1155,31 @@
         b.castShadow = true; b.receiveShadow = true;
         g.add(b);
       }
+      /* 벽돌 사이로 새는 룬 에너지 (맨 위에는 덮지 않는다) */
+      if (row < 3) {
+        const seam = new T.Mesh(new T.BoxGeometry(0.84, 0.009, 0.225), wallSeamMat);
+        seam.position.set(0, 0.135 + row * 0.138, 0);
+        seam.castShadow = false; seam.userData.noPick = true;
+        g.add(seam);
+      }
+    }
+    /* 양면 방어막 필름 */
+    for (const z of [0.148, -0.148]) {
+      const film = new T.Mesh(new T.PlaneGeometry(0.90, 0.58), wallFilmMat);
+      film.position.set(0, 0.29, z);
+      if (z < 0) film.rotation.y = Math.PI;
+      film.userData.noPick = true;
+      film.renderOrder = 2;
+      g.add(film);
+    }
+    /* 룬 문양 */
+    for (const z of [0.152, -0.152]) {
+      const rune = new T.Mesh(new T.PlaneGeometry(0.28, 0.28), wallRuneMat);
+      rune.position.set(0, 0.30, z);
+      if (z < 0) rune.rotation.y = Math.PI;
+      rune.userData.noPick = true;
+      rune.renderOrder = 3;
+      g.add(rune);
     }
     const bd = badge('ttl' + ttl, (c, N) => DRAW.ttl(c, N, ttl), 0.32);
     bd.position.set(0, 0.75, 0);
@@ -1001,6 +1490,8 @@
     for (const [, g] of walls) objs.push(g);
     const hits = raycaster.intersectObjects(objs, true);
     for (const h of hits) {
+      /* 꾸밈용 발광 부품(헤일로·방패·필름)은 탭 판정에서 건너뛴다 */
+      if (h.object.userData && h.object.userData.noPick) continue;
       let o = h.object;
       while (o) {
         if (o.userData && o.userData.sq != null) return o.userData.sq;
@@ -1095,6 +1586,37 @@
   let dirty = true;
   let pulseClock = 0;
 
+  /* 대기 중 은은한 맥동·회전 — 화면이 보이고 REDUCE 가 아닐 때만 20fps */
+  let lastIdle = 0;
+  let canvasOnScreen = true;
+  const idleAllowed = !REDUCE;
+  if (window.IntersectionObserver) {
+    new IntersectionObserver(es => {
+      canvasOnScreen = !!(es[0] && es[0].isIntersecting);
+      if (canvasOnScreen) dirty = true;
+    }, { threshold: 0.01 }).observe(boardEl);
+  }
+  document.addEventListener('visibilitychange', () => { dirty = true; });
+
+  /* 그림자맵은 장면이 바뀔 때만 다시 그린다 → 대기 맥동 중 재계산 방지 */
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+
+  function idleStep(now, dt) {
+    const t = now * 0.001;
+    for (const p of pulseMats) {
+      p.mat.emissiveIntensity = p.base * (1 + p.amp * Math.sin(t * p.sp + p.ph));
+    }
+    for (const [, rec] of pieces) {
+      const sp = rec.spins;
+      if (!sp) continue;
+      for (let i = 0; i < sp.length; i++) {
+        const o = sp[i];
+        o.rotation[o.userData.spinAxis || 'y'] += o.userData.spinSpeed * dt;
+      }
+    }
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
     if (!active) return;
@@ -1102,7 +1624,14 @@
     const pulsing = pulsers.length > 0;
     let need = dirty || animating;
     if (pulsing && now - pulseClock > 60) { need = true; pulseClock = now; }
-    if (!need) return;
+    const idleOk = idleAllowed && canvasOnScreen && !document.hidden;
+    const idleNow = idleOk && now - lastIdle > 1000 / IDLE_FPS;
+    if (!need && !idleNow) return;
+    const sceneChanged = dirty || animating || firstFrame;
+    if (idleNow) {
+      idleStep(now, Math.min(0.2, (now - (lastIdle || now - 50)) / 1000));
+      lastIdle = now;
+    }
     dirty = false;
     if (animating) {
       for (let i = tweens.length - 1; i >= 0; i--) {
@@ -1120,6 +1649,7 @@
         p.mat.opacity = p.base * (0.55 + 0.45 * Math.sin(now * 0.004 + p.ph));
       }
     }
+    if (sceneChanged) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
     if (firstFrame) {
       firstFrame = false;
